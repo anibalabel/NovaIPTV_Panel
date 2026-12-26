@@ -1,0 +1,201 @@
+<%- include('partials/head', { pageTitle: mode === 'edit' ? t('dev.edit_title') : t('dev.add_title') }) %>
+<% const canSave = mode === 'edit' ? perms.devices_edit : perms.devices_add; %>
+
+<div style="max-width:980px;margin:0 auto;">
+  <div class="admin-page__header">
+    <div>
+      <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+      <h1><i class="fas <%= mode === 'edit' ? 'fa-pen-to-square' : 'fa-mobile-alt' %>"></i> <%= mode === 'edit' ? t('dev.edit_title') : t('dev.add_title') %></h1>
+      <p><%= mode === 'edit' ? t('dev.edit_sub') : t('dev.add_sub') %></p>
+    </div>
+    <a href="/" class="btn-action btn-soft px-3 py-2">
+      <i class="fas fa-arrow-left"></i> <span><%= t('common.back') %></span>
+    </a>
+  </div>
+
+  <div class="admin-shell-card p-3 p-md-4">
+    <% if (error) { %>
+      <div class="alert alert-danger border-0 rounded-3 py-2 px-3 mb-3">
+        <i class="fas fa-circle-exclamation me-1"></i> <%= error %>
+      </div>
+    <% } %>
+
+    <% if (!canSave) { %>
+      <%- include('partials/readonly_banner') %>
+    <% } %>
+
+    <form method="POST" action="<%= mode === 'edit' ? '/devices/' + device.id + '/edit' : '/devices/add' %>" data-admin-perm="<%= mode === 'edit' ? 'devices_edit' : 'devices_add' %>">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <fieldset <%= canSave ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+
+        <section class="form-section">
+          <div class="form-section__head">
+            <h2 class="form-section__title"><i class="fas fa-id-card"></i> <%= t('dev.sec_details') %></h2>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="deviceNameInput"><%= t('dev.name') %></label>
+              <input type="text" class="form-control" id="deviceNameInput" name="device_name" value="<%= device.device_name || '' %>" placeholder="<%= t('dev.name_ph') %>">
+              <span class="field-help"><%= t('dev.name_help') %></span>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="deviceIdInput"><%= t('dev.id') %> *</label>
+              <input type="text" class="form-control" id="deviceIdInput" name="device_id" required value="<%= device.device_id || '' %>" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="boundAccountInput"><%= t('dev.account') %></label>
+              <input type="text" class="form-control" id="boundAccountInput" name="bound_account" value="<%= device.bound_account || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="platformSelect"><%= t('dev.platform') %></label>
+              <select class="form-select" id="platformSelect" name="platform">
+                <% [['android','Android'], ['ios','iOS'], ['tv','Smart TV'], ['windows','Windows'], ['macos','macOS'], ['web','Web'], ['other','Other']].forEach(([val, lbl]) => { %>
+                  <option value="<%= val %>" <%= (device.platform || 'android') === val ? 'selected' : '' %>><%= lbl %></option>
+                <% }); %>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="customDomainInput"><%= t('dev.domain') %></label>
+              <input type="text" class="form-control" id="customDomainInput" name="custom_domain" value="<%= device.custom_domain || '' %>" placeholder="https://...">
+              <span class="field-help"><%= t('dev.domain_help') %></span>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="notesInput"><%= t('dev.notes') %></label>
+              <textarea class="form-control" id="notesInput" name="notes" rows="2"><%= device.notes || '' %></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section__head">
+            <h2 class="form-section__title"><i class="fas fa-hourglass-half"></i> <%= t('dev.sec_duration') %></h2>
+            <p class="form-section__hint"><%= mode === 'edit' ? t('dev.sec_extend_hint') : t('dev.sec_duration_hint') %></p>
+          </div>
+
+          <% if (mode === 'edit') { %>
+            <div class="row g-3 mb-3 align-items-end">
+              <div class="col-md-6">
+                <label class="form-label" for="customExpiryInput"><%= t('dev.custom_expiry') %></label>
+                <input type="datetime-local" class="form-control" id="customExpiryInput" name="custom_expiry" value="<%= device.expiresLocal || '' %>">
+              </div>
+              <div class="col-md-6">
+                <div class="form-check form-switch p-2 ps-5 rounded-3" style="background:rgba(2,6,23,.65);border:1px solid rgba(148,163,184,.2);">
+                  <input class="form-check-input" type="checkbox" id="isLifetimeChk" name="is_lifetime" value="1" <%= !device.expires_at ? 'checked' : '' %>>
+                  <label class="form-check-label fw-semibold" for="isLifetimeChk"><%= t('common.lifetime') %></label>
+                </div>
+              </div>
+            </div>
+          <% } %>
+
+          <div class="duration-grid" id="durationPicker">
+            <% if (mode === 'edit') { %>
+              <label class="duration-card is-selected">
+                <input type="radio" name="extend_duration" value="keep" checked>
+                <span class="duration-card__check"><i class="fas fa-check"></i></span>
+                <span class="duration-card__ico"><i class="fas fa-calendar-check"></i></span>
+                <span class="duration-card__value" style="font-size:1.15rem;">—</span>
+                <span class="duration-card__label"><%= t('dev.keep_expiry') %></span>
+              </label>
+            <% } %>
+            <% const dName = mode === 'edit' ? 'extend_duration' : 'duration'; %>
+            <% const durOptions = [
+              { v: 'trial', cls: 'duration-card--trial', ico: 'fa-flask', num: defaultExpiryDays, lbl: t('dev.trial') },
+              { v: '1', cls: '', ico: 'fa-bolt', num: '1', lbl: t('dev.month') },
+              { v: '3', cls: '', ico: 'fa-fire', num: '3', lbl: t('dev.months') },
+              { v: '6', cls: '', ico: 'fa-gem', num: '6', lbl: t('dev.months') },
+              { v: '12', cls: '', ico: 'fa-crown', num: '1', lbl: t('dev.year') },
+              { v: '24', cls: '', ico: 'fa-rocket', num: '2', lbl: t('dev.years') },
+              { v: '0', cls: 'duration-card--life', ico: 'fa-infinity', num: '∞', lbl: t('common.lifetime') },
+            ]; %>
+            <% durOptions.forEach(opt => { %>
+              <% const selected = mode === 'add' && opt.v === '1'; %>
+              <label class="duration-card <%= opt.cls %> <%= selected ? 'is-selected' : '' %>">
+                <input type="radio" name="<%= dName %>" value="<%= opt.v %>" <%= selected ? 'checked' : '' %>>
+                <span class="duration-card__check"><i class="fas fa-check"></i></span>
+                <span class="duration-card__ico"><i class="fas <%= opt.ico %>"></i></span>
+                <span class="duration-card__value"><%= opt.num %></span>
+                <span class="duration-card__label"><%= opt.lbl %></span>
+              </label>
+            <% }); %>
+          </div>
+          <div class="trial-note">
+            <i class="fas fa-info-circle"></i>
+            <span><%= t('dev.trial_note') %> (<%= defaultExpiryDays %>)</span>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section__head">
+            <h2 class="form-section__title"><i class="fas fa-toggle-on"></i> <%= t('dev.sec_status') %></h2>
+            <p class="form-section__hint"><%= t('dev.sec_status_hint') %></p>
+          </div>
+          <div class="status-grid" id="statusPicker">
+            <% const st = device.status || 'active'; %>
+            <label class="status-card status-card--ok <%= st === 'active' ? 'is-selected' : '' %>">
+              <input type="radio" name="status" value="active" <%= st === 'active' ? 'checked' : '' %>>
+              <span class="status-card__ico"><i class="fas fa-circle-check"></i></span>
+              <span><%= t('common.active') %></span>
+            </label>
+            <label class="status-card status-card--warn <%= st === 'expired' ? 'is-selected' : '' %>">
+              <input type="radio" name="status" value="expired" <%= st === 'expired' ? 'checked' : '' %>>
+              <span class="status-card__ico"><i class="fas fa-clock"></i></span>
+              <span><%= t('common.expired') %></span>
+            </label>
+            <label class="status-card status-card--bad <%= st === 'blocked' ? 'is-selected' : '' %>">
+              <input type="radio" name="status" value="blocked" <%= st === 'blocked' ? 'checked' : '' %>>
+              <span class="status-card__ico"><i class="fas fa-ban"></i></span>
+              <span><%= t('common.blocked') %></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="form-section__head">
+            <h2 class="form-section__title"><i class="fas fa-shield-alt"></i> <%= t('dev.sec_extra') %></h2>
+          </div>
+          <div class="feature-toggle">
+            <div>
+              <div class="feature-title"><i class="fas fa-shield-alt text-info me-1"></i> <%= t('dev.block_vpn') %></div>
+              <div class="feature-desc"><%= t('dev.block_vpn_desc') %></div>
+            </div>
+            <div class="toggle-wrapper">
+              <span class="toggle-label off"><%= t('common.off') %></span>
+              <label class="toggle-switch">
+                <input type="checkbox" name="block_vpn" value="1" <%= device.block_vpn ? 'checked' : '' %>>
+                <span class="slider"></span>
+              </label>
+              <span class="toggle-label on"><%= t('common.on') %></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="submit" class="btn btn-primary-grad">
+            <i class="fas <%= mode === 'edit' ? 'fa-save' : 'fa-plus' %> me-1"></i>
+            <%= mode === 'edit' ? t('dev.save_btn') : t('dev.add_btn') %>
+          </button>
+          <a href="/" class="btn btn-soft rounded-pill px-4 d-inline-flex align-items-center gap-2">
+            <i class="fas fa-arrow-left"></i> <%= t('common.back') %>
+          </a>
+        </div>
+      </fieldset>
+    </form>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('#durationPicker .duration-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('#durationPicker .duration-card').forEach(c => c.classList.remove('is-selected'));
+      card.classList.add('is-selected');
+    });
+  });
+  document.querySelectorAll('#statusPicker .status-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('#statusPicker .status-card').forEach(c => c.classList.remove('is-selected'));
+      card.classList.add('is-selected');
+    });
+  });
+</script>
+
+<%- include('partials/foot') %>

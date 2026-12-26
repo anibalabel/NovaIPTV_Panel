@@ -1,0 +1,497 @@
+<%- include('partials/head', { pageTitle: t('set.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-cog"></i> <%= t('set.title') %></h1>
+    <p><%= t('set.sub') %></p>
+  </div>
+</div>
+
+<% if (!perms.settings) { %>
+  <%- include('partials/readonly_banner') %>
+<% } %>
+
+<div class="settings-tabs" role="tablist">
+  <% [
+    ['app', 'fa-mobile-screen', t('set.tab_app')],
+    ['access', 'fa-key', t('set.tab_access')],
+    ['protection', 'fa-shield-halved', t('set.tab_protection')],
+    ['ads', 'fa-rectangle-ad', t('set.tab_ads')],
+    ['channels', 'fa-tv', t('set.tab_channels')],
+    ['integrations', 'fa-plug', t('set.tab_integrations')],
+    ['security', 'fa-lock', t('set.tab_security')],
+  ].forEach(([id, icon, label]) => { %>
+    <button type="button" class="settings-tab-btn <%= tab === id ? 'active' : '' %>" data-settings-tab="<%= id %>">
+      <i class="fas <%= icon %>"></i> <span><%= label %></span>
+    </button>
+  <% }); %>
+</div>
+
+<div class="admin-shell-card p-3 p-md-4">
+
+  <!-- TAB: APP -->
+  <div class="settings-pane" data-pane="app" style="display:<%= tab === 'app' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="app">
+      <input type="hidden" name="__has_hero_promo_enabled" value="1">
+      <input type="hidden" name="__has_maintenance_mode" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-mobile-screen"></i> <%= t('set.tab_app') %></h2></div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">App name</label>
+              <input type="text" class="form-control" name="app_name" value="<%= s.app_name || '' %>">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">App version</label>
+              <input type="text" class="form-control" name="app_version" value="<%= s.app_version || '' %>">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Min app version</label>
+              <input type="text" class="form-control" name="min_app_version" value="<%= s.min_app_version || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Support contact URL</label>
+              <input type="text" class="form-control" name="support_contact_url" value="<%= s.support_contact_url || '' %>" placeholder="https://...">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Purchase URL</label>
+              <input type="text" class="form-control" name="purchase_url" value="<%= s.purchase_url || '' %>" placeholder="https://...">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Latest app version</label>
+              <input type="text" class="form-control" name="latest_app_version" value="<%= s.latest_app_version || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Update URL</label>
+              <input type="text" class="form-control" name="update_url" value="<%= s.update_url || '' %>" placeholder="https://...">
+            </div>
+            <div class="col-12">
+              <div class="feature-toggle">
+                <div>
+                  <div class="feature-title">Maintenance mode</div>
+                  <div class="feature-desc">Temporarily display maintenance status in the client app.</div>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" name="maintenance_mode" value="1" <%= s.maintenance_mode === '1' ? 'checked' : '' %>>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-download"></i> App Download Links (Login Modal)</h2></div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Google Play URL</label>
+              <input type="text" class="form-control" name="download_play_url" value="<%= s.download_play_url || '' %>" placeholder="https://play.google.com/...">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Google Drive URL</label>
+              <input type="text" class="form-control" name="download_drive_url" value="<%= s.download_drive_url || '' %>" placeholder="https://drive.google.com/...">
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">Direct APK URL</label>
+              <input type="text" class="form-control" name="download_direct_url" value="<%= s.download_direct_url || '' %>" placeholder="https://.../app.apk">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Downloader Code</label>
+              <input type="text" class="form-control" name="downloader_code" value="<%= s.downloader_code || '' %>" placeholder="123456">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-file-shield"></i> Privacy Policy &amp; About</h2></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Privacy policy mode</label>
+              <select class="form-select" name="privacy_policy_mode">
+                <option value="url" <%= (s.privacy_policy_mode || 'url') === 'url' ? 'selected' : '' %>>URL</option>
+                <option value="html" <%= s.privacy_policy_mode === 'html' ? 'selected' : '' %>>Manual HTML / Text</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">Privacy policy URL</label>
+              <input type="text" class="form-control" name="privacy_policy_url" value="<%= s.privacy_policy_url || '' %>" placeholder="https://...">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Privacy policy content (HTML / Text)</label>
+              <textarea class="form-control" name="privacy_policy_html" rows="3"><%= s.privacy_policy_html || '' %></textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label">About us (HTML / Text)</label>
+              <textarea class="form-control" name="about_us_html" rows="3"><%= s.about_us_html || '' %></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-image"></i> Hero Banner &amp; Promo</h2></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Hero slide count</label>
+              <input type="number" class="form-control" name="hero_banner_count" min="1" max="20" value="<%= s.hero_banner_count || '5' %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Hero content mode</label>
+              <select class="form-select" name="hero_content_mode">
+                <option value="auto" <%= (s.hero_content_mode || 'auto') === 'auto' ? 'selected' : '' %>>Auto (movies + series)</option>
+                <option value="movies" <%= s.hero_content_mode === 'movies' ? 'selected' : '' %>>Movies only</option>
+                <option value="series" <%= s.hero_content_mode === 'series' ? 'selected' : '' %>>Series only</option>
+              </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+              <div class="feature-toggle w-100 py-2">
+                <div class="feature-title small">Promo banner</div>
+                <label class="toggle-switch">
+                  <input type="checkbox" name="hero_promo_enabled" value="1" <%= s.hero_promo_enabled === '1' ? 'checked' : '' %>>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Promo image URL</label>
+              <input type="text" class="form-control" name="hero_promo_image" value="<%= s.hero_promo_image || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Promo link URL</label>
+              <input type="text" class="form-control" name="hero_promo_link" value="<%= s.hero_promo_link || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Promo title</label>
+              <input type="text" class="form-control" name="hero_promo_title" value="<%= s.hero_promo_title || '' %>">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Promo text</label>
+              <input type="text" class="form-control" name="hero_promo_text" value="<%= s.hero_promo_text || '' %>">
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: ACCESS -->
+  <div class="settings-pane" data-pane="access" style="display:<%= tab === 'access' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="access">
+      <input type="hidden" name="__has_activation_enforced" value="1">
+      <input type="hidden" name="__has_auto_block_expired" value="1">
+      <input type="hidden" name="__has_sync_activation_with_server" value="1">
+      <input type="hidden" name="__has_login_servers" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-key"></i> <%= t('set.tab_access') %></h2></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Default expiry days (Trial)</label>
+              <input type="number" class="form-control" name="default_expiry_days" min="1" value="<%= s.default_expiry_days || '30' %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Max devices per user</label>
+              <input type="number" class="form-control" name="max_devices_per_user" min="1" value="<%= s.max_devices_per_user || '5' %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">App activation URL</label>
+              <input type="text" class="form-control" name="app_activation_url" value="<%= s.app_activation_url || '' %>" placeholder="https://...">
+            </div>
+            <div class="col-md-4">
+              <div class="feature-toggle h-100">
+                <div class="feature-title small">Activation enforced</div>
+                <label class="toggle-switch"><input type="checkbox" name="activation_enforced" value="1" <%= s.activation_enforced === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="feature-toggle h-100">
+                <div class="feature-title small">Auto block expired</div>
+                <label class="toggle-switch"><input type="checkbox" name="auto_block_expired" value="1" <%= s.auto_block_expired === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="feature-toggle h-100">
+                <div class="feature-title small">Sync activation with server</div>
+                <label class="toggle-switch"><input type="checkbox" name="sync_activation_with_server" value="1" <%= s.sync_activation_with_server === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h2 class="form-section__title"><i class="fas fa-server"></i> Login Servers (DNS)</h2>
+            <button type="button" class="btn-action btn-soft" id="addLoginServerBtn"><i class="fas fa-plus"></i> <%= t('set.add_server') %></button>
+          </div>
+          <div id="loginServersList">
+            <% loginServers.forEach(srv => { %>
+              <div class="dynamic-item row g-2 align-items-center">
+                <div class="col-md-4"><input type="text" class="form-control" name="login_server_name[]" value="<%= srv.name || '' %>" placeholder="Display name"></div>
+                <div class="col-md-7"><input type="text" class="form-control" name="login_server_url[]" value="<%= srv.url || '' %>" placeholder="http://panel.example.com:8080"></div>
+                <div class="col-md-1 text-end"><button type="button" class="btn-action btn-delete remove-dynamic-btn"><i class="fas fa-trash"></i></button></div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: PROTECTION -->
+  <div class="settings-pane" data-pane="protection" style="display:<%= tab === 'protection' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="protection">
+      <input type="hidden" name="__has_block_screenshots" value="1">
+      <input type="hidden" name="__has_block_vpn_global" value="1">
+      <input type="hidden" name="__has_piracy_detection_enabled" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section d-flex flex-column gap-3">
+          <div class="feature-toggle">
+            <div><div class="feature-title">Block screenshots &amp; screen recording</div><div class="feature-desc">Sets FLAG_SECURE where supported.</div></div>
+            <label class="toggle-switch"><input type="checkbox" name="block_screenshots" value="1" <%= s.block_screenshots === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+          </div>
+          <div class="feature-toggle">
+            <div><div class="feature-title">Block VPN globally</div><div class="feature-desc">Applies to all devices regardless of per-device setting.</div></div>
+            <label class="toggle-switch"><input type="checkbox" name="block_vpn_global" value="1" <%= s.block_vpn_global === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+          </div>
+          <div class="feature-toggle">
+            <div><div class="feature-title">Piracy / sniffer app detection</div><div class="feature-desc">Warns or blocks when listed packages are installed.</div></div>
+            <label class="toggle-switch"><input type="checkbox" name="piracy_detection_enabled" value="1" <%= s.piracy_detection_enabled === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+          </div>
+          <div>
+            <label class="form-label">Blocked package names (one per line)</label>
+            <textarea class="form-control" name="piracy_packages" rows="4" style="font-family:ui-monospace,Menlo,Consolas,monospace;"><%= s.piracy_packages || '' %></textarea>
+          </div>
+          <div>
+            <label class="form-label">User message (supports {app_name})</label>
+            <textarea class="form-control" name="piracy_message" rows="2"><%= s.piracy_message || '' %></textarea>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: ADS -->
+  <div class="settings-pane" data-pane="ads" style="display:<%= tab === 'ads' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="ads">
+      <input type="hidden" name="__has_ads_enabled" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section">
+          <div class="feature-toggle mb-3">
+            <div><div class="feature-title">Enable Ads (AdMob)</div><div class="feature-desc">Toggle banner and interstitial ads in client apps.</div></div>
+            <label class="toggle-switch"><input type="checkbox" name="ads_enabled" value="1" <%= s.ads_enabled === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label">AdMob App ID (Android)</label><input type="text" class="form-control" name="admob_app_id_android" value="<%= s.admob_app_id_android || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">AdMob App ID (iOS)</label><input type="text" class="form-control" name="admob_app_id_ios" value="<%= s.admob_app_id_ios || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">Banner Ad Unit (Android)</label><input type="text" class="form-control" name="banner_ad_unit_android" value="<%= s.banner_ad_unit_android || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">Banner Ad Unit (iOS)</label><input type="text" class="form-control" name="banner_ad_unit_ios" value="<%= s.banner_ad_unit_ios || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">Interstitial Ad Unit (Android)</label><input type="text" class="form-control" name="interstitial_ad_unit_android" value="<%= s.interstitial_ad_unit_android || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">Interstitial Ad Unit (iOS)</label><input type="text" class="form-control" name="interstitial_ad_unit_ios" value="<%= s.interstitial_ad_unit_ios || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">Show interstitial every N player exits</label><input type="number" class="form-control" name="interstitial_every_n" min="1" value="<%= s.interstitial_every_n || '3' %>"></div>
+            <div class="col-md-6"><label class="form-label">Min interval between interstitials (sec)</label><input type="number" class="form-control" name="interstitial_min_interval_sec" min="0" value="<%= s.interstitial_min_interval_sec || '60' %>"></div>
+          </div>
+        </div>
+        <div class="form-section">
+          <div class="form-section__head"><h2 class="form-section__title"><i class="fas fa-tv"></i> TV Banner</h2></div>
+          <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">TV banner image URL</label><input type="url" class="form-control" name="tv_banner_image_url" value="<%= s.tv_banner_image_url || '' %>"></div>
+            <div class="col-md-4"><label class="form-label">TV banner click URL</label><input type="url" class="form-control" name="tv_banner_click_url" value="<%= s.tv_banner_click_url || '' %>"></div>
+            <div class="col-md-4"><label class="form-label">TV banner HTML URL</label><input type="url" class="form-control" name="tv_banner_html_url" value="<%= s.tv_banner_html_url || '' %>"></div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: CHANNELS -->
+  <div class="settings-pane" data-pane="channels" style="display:<%= tab === 'channels' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="channels">
+      <input type="hidden" name="__has_local_live_channels" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h2 class="form-section__title"><i class="fas fa-tv"></i> <%= t('set.tab_channels') %></h2>
+            <button type="button" class="btn-action btn-soft" id="addChannelBtn"><i class="fas fa-plus"></i> <%= t('set.add_channel') %></button>
+          </div>
+          <div id="localChannelsList">
+            <% localChannels.forEach(ch => { %>
+              <div class="dynamic-item row g-2 align-items-center">
+                <input type="hidden" name="local_live_id[]" value="<%= ch.id || '' %>">
+                <div class="col-md-2">
+                  <select class="form-select" name="local_live_format[]">
+                    <% ['hls','rtmp','rtsp','youtube','mp4'].forEach(fmt => { %>
+                      <option value="<%= fmt %>" <%= (ch.format || 'hls') === fmt ? 'selected' : '' %>><%= fmt.toUpperCase() %></option>
+                    <% }); %>
+                  </select>
+                </div>
+                <div class="col-md-3"><input type="text" class="form-control" name="local_live_title[]" value="<%= ch.title || '' %>" placeholder="Channel title"></div>
+                <div class="col-md-4"><input type="text" class="form-control" name="local_live_url[]" value="<%= ch.url || '' %>" placeholder="https://.../index.m3u8"></div>
+                <div class="col-md-2"><input type="text" class="form-control" name="local_live_logo[]" value="<%= ch.logo || '' %>" placeholder="Logo URL"></div>
+                <div class="col-md-1 text-end"><button type="button" class="btn-action btn-delete remove-dynamic-btn"><i class="fas fa-trash"></i></button></div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: INTEGRATIONS -->
+  <div class="settings-pane" data-pane="integrations" style="display:<%= tab === 'integrations' ? 'block' : 'none' %>;">
+    <form method="POST" action="/settings" data-admin-perm="settings">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <input type="hidden" name="active_tab" value="integrations">
+      <input type="hidden" name="__has_onesignal_enabled" value="1">
+      <fieldset <%= perms.settings ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+        <div class="form-section">
+          <div class="row g-3">
+            <div class="col-12"><label class="form-label">TMDB API Key</label><input type="text" class="form-control" name="tmdb_api_key" value="<%= s.tmdb_api_key || '' %>"></div>
+            <div class="col-md-4"><label class="form-label">OpenSubtitles API Key</label><input type="text" class="form-control" name="opensubtitles_api_key" value="<%= s.opensubtitles_api_key || '' %>"></div>
+            <div class="col-md-4"><label class="form-label">OpenSubtitles Username</label><input type="text" class="form-control" name="opensubtitles_username" value="<%= s.opensubtitles_username || '' %>"></div>
+            <div class="col-md-4"><label class="form-label">OpenSubtitles Password</label><input type="password" class="form-control" name="opensubtitles_password" value="<%= s.opensubtitles_password || '' %>"></div>
+            <div class="col-12">
+              <div class="feature-toggle">
+                <div class="feature-title">Enable OneSignal Push Notifications</div>
+                <label class="toggle-switch"><input type="checkbox" name="onesignal_enabled" value="1" <%= s.onesignal_enabled === '1' ? 'checked' : '' %>><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="col-md-6"><label class="form-label">OneSignal App ID</label><input type="text" class="form-control" name="onesignal_app_id" value="<%= s.onesignal_app_id || '' %>"></div>
+            <div class="col-md-6"><label class="form-label">OneSignal REST API Key</label><input type="password" class="form-control" name="onesignal_rest_api_key" value="<%= s.onesignal_rest_api_key || '' %>"></div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary-grad"><i class="fas fa-save me-1"></i> <%= t('common.save') %></button>
+      </fieldset>
+    </form>
+  </div>
+
+  <!-- TAB: SECURITY -->
+  <div class="settings-pane" data-pane="security" style="display:<%= tab === 'security' ? 'block' : 'none' %>;">
+    <div class="form-section">
+      <h2 class="form-section__title mb-2"><i class="fas fa-signature"></i> App API Signing Secret (x-api-key)</h2>
+      <div class="input-group mb-3">
+        <input type="text" class="form-control" readonly value="<%= perms.settings ? (s.app_api_secret || '') : '••••••••••••••••' %>" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
+        <% if (perms.settings && s.app_api_secret) { %>
+          <button type="button" class="btn btn-soft" data-copy-text="<%= s.app_api_secret %>" data-copy-msg="<%= t('common.copied') %>"><i class="fas fa-copy"></i></button>
+        <% } %>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <form method="POST" action="/settings/api-secret" data-admin-perm="settings" data-admin-confirm data-confirm-tone="warn"
+              data-confirm-title="<%= t('set.regen_secret') %>" data-confirm-message="Clients using the old secret will need to update."
+              data-confirm-ok="<%= t('common.confirm') %>" data-confirm-cancel="<%= t('common.cancel') %>">
+          <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+          <input type="hidden" name="app_api_secret_action" value="regenerate">
+          <button type="submit" class="btn-action btn-soft py-2 px-3" <%= perms.settings ? '' : 'disabled' %>><i class="fas fa-rotate"></i> <%= t('set.regen_secret') %></button>
+        </form>
+      </div>
+      <form method="POST" action="/settings/api-secret" class="row g-2 align-items-end" data-admin-perm="settings">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <input type="hidden" name="app_api_secret_action" value="save_custom">
+        <div class="col-md-8">
+          <label class="form-label">Custom secret (32–128 chars)</label>
+          <input type="text" class="form-control" name="app_api_secret_custom" minlength="32" maxlength="128" <%= perms.settings ? '' : 'disabled' %>>
+        </div>
+        <div class="col-md-4">
+          <button type="submit" class="btn btn-primary-grad w-100" <%= perms.settings ? '' : 'disabled' %>><%= t('set.save_custom_secret') %></button>
+        </div>
+      </form>
+    </div>
+
+    <div class="form-section">
+      <h2 class="form-section__title mb-2"><i class="fas fa-lock"></i> IPTV Credential Encryption Key</h2>
+      <div class="input-group mb-3">
+        <input type="text" class="form-control" readonly value="<%= perms.settings ? (s.credential_enc_key || '') : '••••••••••••••••' %>" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
+        <% if (perms.settings && s.credential_enc_key) { %>
+          <button type="button" class="btn btn-soft" data-copy-text="<%= s.credential_enc_key %>" data-copy-msg="<%= t('common.copied') %>"><i class="fas fa-copy"></i></button>
+        <% } %>
+      </div>
+      <form method="POST" action="/settings/enc-key" data-admin-perm="settings" data-admin-confirm data-confirm-tone="warn"
+            data-confirm-title="<%= t('set.gen_enc_key') %>" data-confirm-message="Generate a new 256-bit encryption key?"
+            data-confirm-ok="<%= t('common.confirm') %>" data-confirm-cancel="<%= t('common.cancel') %>">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <button type="submit" class="btn-action btn-soft py-2 px-3" <%= perms.settings ? '' : 'disabled' %>><i class="fas fa-key"></i> <%= t('set.gen_enc_key') %></button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Tab switching
+  document.querySelectorAll('[data-settings-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-settings-tab');
+      document.querySelectorAll('[data-settings-tab]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.settings-pane').forEach(p => {
+        p.style.display = p.getAttribute('data-pane') === target ? 'block' : 'none';
+      });
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', target);
+      history.replaceState(null, '', url.pathname + url.search);
+    });
+  });
+
+  // Remove dynamic items
+  document.addEventListener('click', (e) => {
+    const rm = e.target.closest('.remove-dynamic-btn');
+    if (rm) {
+      const row = rm.closest('.dynamic-item');
+      if (row) row.remove();
+    }
+  });
+
+  // Add login server
+  document.getElementById('addLoginServerBtn')?.addEventListener('click', () => {
+    const list = document.getElementById('loginServersList');
+    const div = document.createElement('div');
+    div.className = 'dynamic-item row g-2 align-items-center';
+    div.innerHTML = `
+      <div class="col-md-4"><input type="text" class="form-control" name="login_server_name[]" placeholder="Display name"></div>
+      <div class="col-md-7"><input type="text" class="form-control" name="login_server_url[]" placeholder="http://panel.example.com:8080"></div>
+      <div class="col-md-1 text-end"><button type="button" class="btn-action btn-delete remove-dynamic-btn"><i class="fas fa-trash"></i></button></div>`;
+    list.appendChild(div);
+  });
+
+  // Add local live channel
+  document.getElementById('addChannelBtn')?.addEventListener('click', () => {
+    const list = document.getElementById('localChannelsList');
+    const div = document.createElement('div');
+    div.className = 'dynamic-item row g-2 align-items-center';
+    div.innerHTML = `
+      <input type="hidden" name="local_live_id[]" value="">
+      <div class="col-md-2">
+        <select class="form-select" name="local_live_format[]">
+          <option value="hls">HLS</option>
+          <option value="rtmp">RTMP</option>
+          <option value="rtsp">RTSP</option>
+          <option value="youtube">YOUTUBE</option>
+          <option value="mp4">MP4</option>
+        </select>
+      </div>
+      <div class="col-md-3"><input type="text" class="form-control" name="local_live_title[]" placeholder="Channel title"></div>
+      <div class="col-md-4"><input type="text" class="form-control" name="local_live_url[]" placeholder="https://.../index.m3u8"></div>
+      <div class="col-md-2"><input type="text" class="form-control" name="local_live_logo[]" placeholder="Logo URL"></div>
+      <div class="col-md-1 text-end"><button type="button" class="btn-action btn-delete remove-dynamic-btn"><i class="fas fa-trash"></i></button></div>`;
+    list.appendChild(div);
+  });
+})();
+</script>
+
+<%- include('partials/foot') %>

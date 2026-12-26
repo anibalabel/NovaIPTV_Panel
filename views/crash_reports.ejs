@@ -1,0 +1,55 @@
+<%- include('partials/head', { pageTitle: t('cr.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-bug"></i> <%= t('cr.title') %></h1>
+    <p><%= t('cr.sub') %></p>
+  </div>
+</div>
+
+<div class="admin-shell-card p-3 p-md-4">
+  <% if (reports.length === 0) { %>
+    <div class="text-center text-secondary py-5"><%= t('common.empty') %></div>
+  <% } else { %>
+    <div class="d-flex flex-column gap-3">
+      <% reports.forEach(r => { %>
+        <div class="dynamic-item">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <strong class="text-white"><%= r.error_title %></strong>
+              <span class="status-badge <%= r.is_resolved ? 'active' : 'expired' %>"><%= r.is_resolved ? t('cr.resolved') : t('cr.open') %></span>
+              <% if (r.platform) { %><span class="status-badge info"><%= r.platform %></span><% } %>
+              <% if (r.app_version) { %><span class="badge bg-dark">v<%= r.app_version %></span><% } %>
+            </div>
+            <div class="d-inline-flex gap-1 align-items-center">
+              <span class="small text-secondary me-2"><%= r.createdFmt %></span>
+              <% if (!r.is_resolved) { %>
+                <form method="POST" action="/crash-reports/<%= r.id %>/resolve" class="d-inline" data-admin-perm="crash_reports">
+                  <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                  <button type="submit" class="btn-action btn-soft"><%= t('cr.resolve') %></button>
+                </form>
+              <% } %>
+              <button type="button" class="btn-action btn-delete"
+                      data-admin-perm="crash_reports"
+                      data-admin-confirm data-confirm-post="1"
+                      data-confirm-action="/crash-reports/<%= r.id %>/delete"
+                      data-confirm-title="<%= t('common.delete') %>"
+                      data-confirm-message="<%= r.error_title %>"
+                      data-confirm-ok="<%= t('common.delete') %>"
+                      data-confirm-cancel="<%= t('common.cancel') %>">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          <% if (r.device_id) { %><div class="small text-secondary mb-2"><span class="device-id-pill"><%= r.device_id %></span></div><% } %>
+          <% if (r.stack_trace) { %>
+            <pre class="p-3 rounded-3 small mb-0 text-light" style="background:#020617;border:1px solid rgba(148,163,184,.18);max-height:220px;overflow:auto;"><%= r.stack_trace %></pre>
+          <% } %>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/foot') %>

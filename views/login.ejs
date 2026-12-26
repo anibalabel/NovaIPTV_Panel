@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html dir="<%= dir %>" lang="<%= lang %>">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= t('login.title') %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/admin-ui.css">
+</head>
+<body class="login-body">
+
+  <div class="login-lang" id="langSwitcher">
+    <button type="button" class="login-lang__btn" id="langBtn">
+      <i class="fas fa-globe"></i>
+      <span><%= lang.toUpperCase() %></span>
+      <i class="fas fa-angle-down"></i>
+    </button>
+    <div class="login-lang__menu">
+      <a class="login-lang__opt <%= lang === 'es' ? 'is-active' : '' %>" href="/login?lang=es">Español</a>
+      <a class="login-lang__opt <%= lang === 'en' ? 'is-active' : '' %>" href="/login?lang=en">English</a>
+      <a class="login-lang__opt <%= lang === 'ar' ? 'is-active' : '' %>" href="/login?lang=ar">العربية</a>
+    </div>
+  </div>
+
+  <main class="login-page">
+    <section class="login-card d-flex flex-column justify-content-center">
+      <div class="login-brand__badge">
+        <i class="fas fa-shield-halved"></i>
+        <span><%= t('login.badge') %></span>
+      </div>
+      <h1 class="login-brand__title"><%= (settings && settings.app_name) || t('login.title') %></h1>
+      <p class="login-brand__text"><%= t('login.brand_text') %></p>
+      <div class="login-chips">
+        <span class="login-chip"><i class="fas fa-tv"></i> IPTV</span>
+        <span class="login-chip"><i class="fas fa-mobile-screen"></i> Mobile / TV</span>
+        <span class="login-chip"><i class="fas fa-lock"></i> Secure</span>
+      </div>
+    </section>
+
+    <section class="login-card d-flex flex-column justify-content-center">
+      <% const hasDownloads = settings && (settings.download_play_url || settings.download_drive_url || settings.download_direct_url || settings.downloader_code); %>
+      <% if (hasDownloads) { %>
+        <button type="button" class="login-apk-btn" id="openDownloadModal">
+          <i class="fas fa-download"></i>
+          <span><%= t('login.download_btn') %></span>
+        </button>
+      <% } %>
+
+      <h2 class="fw-bold mb-1 fs-4 text-white"><%= t('login.title') %></h2>
+      <p class="text-secondary small mb-4"><%= t('login.sub') %></p>
+
+      <% if (error) { %>
+        <div class="alert alert-danger py-2 px-3 small rounded-3 border-0 mb-3" role="alert">
+          <i class="fas fa-circle-exclamation me-1"></i> <%= error %>
+        </div>
+      <% } %>
+
+      <form method="POST" action="/login" id="loginForm" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <div class="mb-3">
+          <label class="form-label" for="usernameInput"><%= t('login.username') %></label>
+          <input id="usernameInput" class="form-control" type="text" name="username" required autofocus autocomplete="username">
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="passwordInput"><%= t('login.password') %></label>
+          <div class="login-pass-wrap">
+            <input id="passwordInput" class="form-control pe-5" type="password" name="password" required autocomplete="current-password">
+            <button type="button" class="login-pass-toggle" id="passwordToggle" aria-label="<%= t('login.show_pw') %>">
+              <i class="fas fa-eye" id="passwordToggleIcon"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-check mb-4">
+          <input class="form-check-input" type="checkbox" id="rememberMe">
+          <label class="form-check-label text-secondary small" for="rememberMe"><%= t('login.remember') %></label>
+        </div>
+        <button class="btn-login" type="submit"><%= t('login.submit') %></button>
+      </form>
+    </section>
+  </main>
+
+  <% if (hasDownloads) { %>
+    <div class="download-modal" id="downloadModal" aria-hidden="true">
+      <div class="download-sheet" role="dialog" aria-modal="true">
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+          <div>
+            <h3 class="h5 fw-bold mb-1 text-white"><i class="fas fa-download text-info me-2"></i><%= t('login.download_title') %></h3>
+            <p class="small text-secondary mb-0"><%= t('login.download_sub') %></p>
+          </div>
+          <button type="button" class="btn-action btn-soft" id="closeDownloadModal"><i class="fas fa-xmark"></i></button>
+        </div>
+
+        <% if (settings.download_play_url) { %>
+          <a class="download-choice" href="<%= settings.download_play_url %>" target="_blank" rel="noopener noreferrer">
+            <span class="download-choice__badge"><i class="fab fa-google-play"></i></span>
+            <div class="flex-grow-1">
+              <div class="fw-bold"><%= t('login.dl_play') %></div>
+              <div class="small text-secondary"><%= t('login.dl_play_hint') %></div>
+            </div>
+            <i class="fas fa-chevron-right text-secondary"></i>
+          </a>
+        <% } %>
+
+        <% if (settings.download_drive_url) { %>
+          <a class="download-choice" href="<%= settings.download_drive_url %>" target="_blank" rel="noopener noreferrer">
+            <span class="download-choice__badge"><i class="fab fa-google-drive"></i></span>
+            <div class="flex-grow-1">
+              <div class="fw-bold"><%= t('login.dl_drive') %></div>
+              <div class="small text-secondary"><%= t('login.dl_drive_hint') %></div>
+            </div>
+            <i class="fas fa-chevron-right text-secondary"></i>
+          </a>
+        <% } %>
+
+        <% if (settings.download_direct_url) { %>
+          <a class="download-choice" href="<%= settings.download_direct_url %>" target="_blank" rel="noopener noreferrer">
+            <span class="download-choice__badge"><i class="fas fa-file-arrow-down"></i></span>
+            <div class="flex-grow-1">
+              <div class="fw-bold"><%= t('login.dl_direct') %></div>
+              <div class="small text-secondary"><%= t('login.dl_direct_hint') %></div>
+            </div>
+            <i class="fas fa-chevron-right text-secondary"></i>
+          </a>
+        <% } %>
+
+        <% if (settings.downloader_code) { %>
+          <div class="download-choice">
+            <span class="download-choice__badge"><i class="fas fa-tv"></i></span>
+            <div class="flex-grow-1">
+              <div class="fw-bold"><%= t('login.dl_downloader') %></div>
+              <div class="small text-secondary"><%= t('login.dl_downloader_hint') %></div>
+              <span class="pc-code-display d-inline-block mt-2"><%= settings.downloader_code %></span>
+            </div>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
+
+  <script>
+    (function () {
+      const langSwitcher = document.getElementById('langSwitcher');
+      const langBtn = document.getElementById('langBtn');
+      if (langBtn && langSwitcher) {
+        langBtn.addEventListener('click', () => langSwitcher.classList.toggle('open'));
+        document.addEventListener('click', (e) => {
+          if (!langSwitcher.contains(e.target)) langSwitcher.classList.remove('open');
+        });
+      }
+
+      const pwInput = document.getElementById('passwordInput');
+      const pwToggle = document.getElementById('passwordToggle');
+      const pwIcon = document.getElementById('passwordToggleIcon');
+      if (pwToggle && pwInput && pwIcon) {
+        pwToggle.addEventListener('click', () => {
+          const isHidden = pwInput.type === 'password';
+          pwInput.type = isHidden ? 'text' : 'password';
+          pwIcon.className = isHidden ? 'fas fa-eye-slash' : 'fas fa-eye';
+          pwToggle.setAttribute('aria-label', isHidden ? <%- JSON.stringify(t('login.hide_pw')) %> : <%- JSON.stringify(t('login.show_pw')) %>);
+        });
+      }
+
+      // Only remember username (never store plaintext password in localStorage)
+      const rememberMe = document.getElementById('rememberMe');
+      const userInput = document.getElementById('usernameInput');
+      const form = document.getElementById('loginForm');
+      if (rememberMe && userInput && localStorage.getItem('nova_remember_user') === '1') {
+        rememberMe.checked = true;
+        userInput.value = localStorage.getItem('nova_saved_username') || '';
+      }
+      if (form && rememberMe && userInput) {
+        form.addEventListener('submit', () => {
+          if (rememberMe.checked) {
+            localStorage.setItem('nova_remember_user', '1');
+            localStorage.setItem('nova_saved_username', userInput.value || '');
+          } else {
+            localStorage.removeItem('nova_remember_user');
+            localStorage.removeItem('nova_saved_username');
+          }
+        });
+      }
+
+      const modal = document.getElementById('downloadModal');
+      const openBtn = document.getElementById('openDownloadModal');
+      const closeBtn = document.getElementById('closeDownloadModal');
+      if (modal && openBtn) {
+        openBtn.addEventListener('click', () => modal.classList.add('is-open'));
+        if (closeBtn) closeBtn.addEventListener('click', () => modal.classList.remove('is-open'));
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.remove('is-open'); });
+      }
+    })();
+  </script>
+</body>
+</html>

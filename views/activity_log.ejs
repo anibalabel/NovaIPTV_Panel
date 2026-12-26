@@ -1,0 +1,60 @@
+<%- include('partials/head', { pageTitle: t('log.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-clock-rotate-left"></i> <%= t('log.title') %></h1>
+    <p><%= t('log.sub') %></p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <form method="GET" action="/activity-log" class="d-flex gap-2">
+      <input type="search" name="action" class="form-control form-control-sm" value="<%= actionFilter %>" placeholder="<%= t('log.col_action') %>…">
+      <button type="submit" class="btn-action btn-soft"><%= t('common.search') %></button>
+    </form>
+    <% if (perms.activity_log_clear) { %>
+      <form method="POST" action="/activity-log/clear" data-admin-perm="activity_log_clear"
+            data-admin-confirm data-confirm-title="<%= t('log.clear') %>"
+            data-confirm-message="<%= t('dash.delete_warn') %>"
+            data-confirm-ok="<%= t('log.clear') %>"
+            data-confirm-cancel="<%= t('common.cancel') %>">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <button type="submit" class="btn-action btn-delete py-2 px-3"><i class="fas fa-trash"></i> <%= t('log.clear') %></button>
+      </form>
+    <% } %>
+  </div>
+</div>
+
+<div class="admin-shell-card p-3 p-md-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th><%= t('log.col_date') %></th>
+          <th><%= t('login.username') %></th>
+          <th><%= t('log.col_action') %></th>
+          <th><%= t('log.col_target') %></th>
+          <th><%= t('log.col_details') %></th>
+          <th><%= t('log.col_ip') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (logs.length === 0) { %>
+          <tr><td colspan="6" class="text-center text-secondary py-5"><%= t('common.empty') %></td></tr>
+        <% } else { %>
+          <% logs.forEach(l => { %>
+            <tr>
+              <td class="small text-nowrap"><%= l.createdFmt %></td>
+              <td class="fw-bold text-white"><%= l.admin_username || 'system' %></td>
+              <td><span class="status-badge info"><%= l.action %></span></td>
+              <td class="small"><%= l.target_type ? l.target_type + (l.target_id ? ' #' + l.target_id : '') : '—' %></td>
+              <td class="small text-secondary text-break" style="max-width:340px;"><%= l.details || '—' %></td>
+              <td class="small font-monospace"><%= l.ip_address || '—' %></td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/foot') %>

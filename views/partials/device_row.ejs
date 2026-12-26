@@ -1,0 +1,69 @@
+<tr data-device-row-id="<%= device.id %>"
+    data-sync-sig="<%= device.syncSig %>"
+    data-status="<%= device.effStatus %>"
+    data-device-id="<%= device.device_id %>"
+    data-device-name="<%= (device.device_name || '').toLowerCase() %>"
+    data-account="<%= device.bound_account || '' %>"
+    data-online="<%= device.online ? '1' : '0' %>"
+    data-pager-match="1"
+    class="<%= device.online ? 'row-online' : '' %>">
+  <td class="device-col-check">
+    <input type="checkbox" class="rowChk form-check-input" data-id="<%= device.id %>" aria-label="Select">
+  </td>
+  <td>
+    <strong><%= device.device_name || '—' %></strong>
+    <% if (device.block_vpn) { %>
+      <span class="badge bg-warning text-dark ms-1" title="VPN Blocked" style="font-size:.65rem;">VPN</span>
+    <% } %>
+  </td>
+  <td>
+    <span class="device-id-pill" title="<%= device.device_id %>"><%= device.device_id %></span>
+  </td>
+  <td>
+    <% if (device.bound_account) { %>
+      <span class="badge" style="background:#1e40af;font-size:.78rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;" title="<%= device.bound_account %>"><%= device.bound_account %></span>
+    <% } else { %>
+      <span class="text-secondary small"><%= t('common.not_bound') %></span>
+    <% } %>
+  </td>
+  <td class="text-center">
+    <span title="<%= device.platformMeta.label %>" aria-label="<%= device.platformMeta.label %>">
+      <i class="<%= device.platformMeta.icon %>" style="color:<%= device.platformMeta.color %>;font-size:1.25rem;"></i>
+    </span>
+  </td>
+  <td class="small text-nowrap"><%= device.activatedFmt %></td>
+  <td class="small text-nowrap"><%= device.expiresFmt %></td>
+  <td class="connection text-nowrap small" data-device-pk="<%= device.id %>">
+    <% if (device.online) { %>
+      <span class="text-success fw-semibold">● <%= t('dash.online') %></span>
+    <% } else { %>
+      <span class="text-secondary">● <%= t('dash.offline') %></span>
+    <% } %>
+  </td>
+  <td>
+    <span class="status-badge <%= device.effStatus %>">
+      <%= t('common.' + device.effStatus) %>
+    </span>
+  </td>
+  <td class="text-nowrap">
+    <div class="d-inline-flex gap-1">
+      <a href="/devices/<%= device.id %>/edit" class="btn-action btn-edit" title="<%= t('common.edit') %>">
+        <i class="fas fa-edit"></i>
+      </a>
+      <button type="button"
+              class="btn-action btn-delete"
+              data-admin-perm="devices_delete"
+              data-admin-confirm
+              data-confirm-post="1"
+              data-confirm-action="/devices/<%= device.id %>/delete"
+              data-confirm-title="<%= t('dash.delete_title') %>"
+              data-confirm-message="<%= t('dash.delete_msg') %>"
+              data-confirm-warning="<%= t('dash.delete_warn') %>"
+              data-confirm-ok="<%= t('dash.delete_ok') %>"
+              data-confirm-cancel="<%= t('common.cancel') %>"
+              data-confirm-details="<%= JSON.stringify([{ label: t('dash.col_name'), value: device.device_name || '—' }, { label: t('dash.col_id'), value: device.device_id, mono: true }]) %>">
+        <i class="fas fa-trash"></i>
+      </button>
+    </div>
+  </td>
+</tr>

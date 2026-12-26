@@ -1,0 +1,74 @@
+<%- include('partials/head', { pageTitle: t('prof.title') }) %>
+
+<div style="max-width:860px;margin:0 auto;">
+  <div class="admin-page__header">
+    <div>
+      <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+      <h1><i class="fas fa-user-circle"></i> <%= t('prof.title') %></h1>
+      <p><%= t('prof.sub') %></p>
+    </div>
+    <span class="status-badge info text-uppercase"><%= account.role %></span>
+  </div>
+
+  <div class="admin-shell-card p-3 p-md-4 mb-4">
+    <h2 class="h5 fw-bold text-white mb-3"><i class="fas fa-user text-info me-2"></i><%= t('prof.sec_user') %></h2>
+    <form method="POST" action="/profile/username" class="row g-3 align-items-end">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <div class="col-md-5">
+        <label class="form-label"><%= t('login.username') %></label>
+        <input type="text" class="form-control" name="username" value="<%= account.username %>" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label"><%= t('prof.current_pw') %></label>
+        <input type="password" class="form-control" name="current_password_username" required>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary-grad w-100"><%= t('prof.save_user') %></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="admin-shell-card p-3 p-md-4 mb-4">
+    <h2 class="h5 fw-bold text-white mb-3"><i class="fas fa-envelope text-info me-2"></i><%= t('prof.sec_email') %></h2>
+    <form method="POST" action="/profile/email" class="row g-3 align-items-end">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <div class="col-md-5">
+        <label class="form-label"><%= t('prof.sec_email') %></label>
+        <input type="email" class="form-control" name="email" value="<%= account.email || '' %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label"><%= t('prof.current_pw') %></label>
+        <input type="password" class="form-control" name="current_password_email" required>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary-grad w-100"><%= t('prof.save_email') %></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="admin-shell-card p-3 p-md-4">
+    <h2 class="h5 fw-bold text-white mb-3"><i class="fas fa-shield-halved text-info me-2"></i><%= t('prof.sec_security') %></h2>
+    <form method="POST" action="/profile/password" class="row g-3">
+      <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+      <div class="col-md-4">
+        <label class="form-label"><%= t('prof.current_pw') %></label>
+        <input type="password" class="form-control" name="current_password_pw" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label"><%= t('prof.new_pw') %></label>
+        <input type="password" class="form-control" name="new_password" minlength="8" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label"><%= t('prof.confirm_pw') %></label>
+        <input type="password" class="form-control" name="confirm_password" minlength="8" required>
+      </div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-primary-grad">
+          <i class="fas fa-key me-1"></i> <%= t('prof.change_pw') %>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<%- include('partials/foot') %>

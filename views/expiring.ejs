@@ -1,0 +1,56 @@
+<%- include('partials/head', { pageTitle: t('exp.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-hourglass-half"></i> <%= t('exp.title') %></h1>
+    <p><%= t('exp.sub') %></p>
+  </div>
+  <div class="filter-pills">
+    <% [3, 7, 14, 30].forEach(d => { %>
+      <a href="/expiring?days=<%= d %>" class="filter-btn <%= days === d ? 'active' : '' %>"><%= d %>d</a>
+    <% }); %>
+  </div>
+</div>
+
+<div class="admin-shell-card p-3 p-md-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th><%= t('dash.col_name') %></th>
+          <th><%= t('dash.col_id') %></th>
+          <th><%= t('dash.col_account') %></th>
+          <th><%= t('dash.col_expires') %></th>
+          <th><%= t('exp.days_left') %></th>
+          <th><%= t('common.actions') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (devices.length === 0) { %>
+          <tr><td colspan="6" class="text-center text-secondary py-5"><%= t('common.empty') %></td></tr>
+        <% } else { %>
+          <% devices.forEach(d => { %>
+            <tr>
+              <td class="fw-bold text-white"><%= d.device_name || '—' %></td>
+              <td><span class="device-id-pill"><%= d.device_id %></span></td>
+              <td class="small"><%= d.bound_account || t('common.not_bound') %></td>
+              <td class="small text-nowrap"><%= d.expiresFmt %></td>
+              <td><span class="status-badge warn"><%= d.daysLeft != null ? d.daysLeft : '—' %>d</span></td>
+              <td class="text-nowrap">
+                <form method="POST" action="/activations/<%= d.id %>/quick" class="d-inline-flex gap-1" data-admin-perm="manage_activations">
+                  <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                  <button type="submit" name="extend" value="1" class="btn-action btn-soft"><%= t('exp.renew_1m') %></button>
+                  <button type="submit" name="extend" value="3" class="btn-action btn-soft"><%= t('exp.renew_3m') %></button>
+                  <button type="submit" name="extend" value="12" class="btn-action btn-edit"><%= t('exp.renew_1y') %></button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/foot') %>

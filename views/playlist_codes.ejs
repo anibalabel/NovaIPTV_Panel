@@ -1,0 +1,259 @@
+<%- include('partials/head', { pageTitle: t('pc.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-qrcode"></i> <%= t('pc.title') %></h1>
+    <p><%= t('pc.sub') %></p>
+  </div>
+</div>
+
+<% if (!perms.playlist_codes_manage) { %>
+  <%- include('partials/readonly_banner') %>
+<% } %>
+
+<div class="row g-4">
+  <!-- Builder Form -->
+  <div class="col-lg-5">
+    <div class="admin-shell-card p-3 p-md-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold text-white mb-0">
+          <i class="fas <%= editing ? 'fa-pen' : 'fa-plus-circle' %> text-info me-2"></i>
+          <%= editing ? t('pc.form_edit') : t('pc.form_new') %>
+        </h2>
+        <% if (editing) { %>
+          <a href="/playlist-codes" class="btn-action btn-soft"><%= t('common.cancel') %></a>
+        <% } %>
+      </div>
+
+      <form method="POST" action="/playlist-codes" id="pcForm" data-admin-perm="playlist_codes_manage">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <% if (editing) { %><input type="hidden" name="edit_id" value="<%= editing.id %>"><% } %>
+        <input type="hidden" name="bind_mode" id="bindModeInput" value="<%= editing ? editing.bind_mode : 'general' %>">
+
+        <fieldset <%= perms.playlist_codes_manage ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+          <div class="mb-3">
+            <label class="form-label" for="pcLabel"><%= t('pc.label') %></label>
+            <input type="text" class="form-control" id="pcLabel" name="label" value="<%= editing ? (editing.label || '') : '' %>" placeholder="<%= t('pc.label_ph') %>">
+          </div>
+
+          <% if (!editing) { %>
+            <div class="mb-3">
+              <div class="d-flex gap-2 flex-wrap">
+                <label class="pc-mode-card is-selected flex-fill" data-code-mode="random">
+                  <input type="radio" name="pc_code_mode" value="random" checked class="d-none">
+                  <i class="fas fa-shuffle text-info mt-1"></i>
+                  <div>
+                    <div class="fw-bold small"><%= t('pc.mode_random') %></div>
+                    <div class="text-secondary" style="font-size:.75rem;"><%= t('pc.mode_random_hint') %></div>
+                  </div>
+                </label>
+                <label class="pc-mode-card flex-fill" data-code-mode="custom">
+                  <input type="radio" name="pc_code_mode" value="custom" class="d-none">
+                  <i class="fas fa-keyboard text-info mt-1"></i>
+                  <div>
+                    <div class="fw-bold small"><%= t('pc.mode_custom') %></div>
+                    <div class="text-secondary" style="font-size:.75rem;"><%= t('pc.mode_custom_hint') %></div>
+                  </div>
+                </label>
+              </div>
+            </div>
+          <% } else { %>
+            <input type="hidden" name="pc_code_mode" value="custom">
+          <% } %>
+
+          <div class="mb-3">
+            <label class="form-label" for="pcCode"><%= t('pc.code') %></label>
+            <div class="input-group">
+              <input type="text" class="form-control fw-bold" id="pcCode" name="code" maxlength="6" pattern="\d{5,6}"
+                     value="<%= editing ? editing.code : '' %>" placeholder="123456"
+                     style="font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.15em;font-size:1.1rem;"
+                     <%= editing ? 'required' : '' %>>
+              <button type="button" class="btn btn-soft" id="generateCodeBtn">
+                <i class="fas fa-wand-magic-sparkles me-1"></i> <%= t('pc.generate') %>
+              </button>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label"><%= t('pc.bind_type') %></label>
+            <div class="d-flex flex-column gap-2">
+              <button type="button" class="pc-mode-card <%= !editing || editing.bind_mode === 'general' ? 'is-selected' : '' %>" data-bind-choice="general">
+                <i class="fas fa-globe text-info mt-1"></i>
+                <div>
+                  <div class="fw-bold small"><%= t('pc.bind_general') %></div>
+                  <div class="text-secondary" style="font-size:.75rem;"><%= t('pc.bind_general_desc') %></div>
+                </div>
+              </button>
+              <button type="button" class="pc-mode-card <%= editing && editing.bind_mode === 'device' ? 'is-selected' : '' %>" data-bind-choice="device">
+                <i class="fas fa-mobile-screen text-warning mt-1"></i>
+                <div>
+                  <div class="fw-bold small"><%= t('pc.bind_device') %></div>
+                  <div class="text-secondary" style="font-size:.75rem;"><%= t('pc.bind_device_desc') %></div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div class="mb-3" id="maxDevicesWrap">
+            <label class="form-label" for="maxDevicesInput"><%= t('pc.max_devices') %></label>
+            <div class="input-group" style="max-width:220px;">
+              <button type="button" class="btn btn-soft" id="decMaxBtn">−</button>
+              <input type="number" class="form-control text-center fw-bold" id="maxDevicesInput" name="max_devices" min="1" max="99999" value="<%= editing ? editing.max_devices : 999 %>">
+              <button type="button" class="btn btn-soft" id="incMaxBtn">+</button>
+            </div>
+          </div>
+
+          <div class="mb-3" id="boundDeviceWrap" style="display:none;">
+            <label class="form-label" for="boundDeviceSelect"><%= t('pc.select_device') %></label>
+            <select class="form-select mb-2" id="boundDeviceSelect">
+              <option value="">—</option>
+              <% devices.forEach(dev => { %>
+                <option value="<%= dev.device_id %>"><%= dev.device_name ? dev.device_name + ' (' + dev.device_id + ')' : dev.device_id %></option>
+              <% }); %>
+            </select>
+            <label class="form-label" for="boundDeviceIdInput"><%= t('pc.custom_device_id') %></label>
+            <input type="text" class="form-control" id="boundDeviceIdInput" name="bound_device_id" value="<%= editing ? (editing.bound_device_id || '') : '' %>" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label" for="m3uUrlInput"><%= t('pc.m3u_url') %> *</label>
+            <input type="url" class="form-control" id="m3uUrlInput" name="m3u_url" required value="<%= editing ? editing.m3u_url : '' %>" placeholder="https://example.com/get.php?...">
+          </div>
+
+          <button type="submit" class="btn btn-primary-grad w-100">
+            <i class="fas fa-save me-1"></i> <%= t('common.save') %>
+          </button>
+        </fieldset>
+      </form>
+    </div>
+  </div>
+
+  <!-- Saved Codes List -->
+  <div class="col-lg-7">
+    <div class="admin-shell-card p-3 p-md-4 h-100">
+      <h2 class="h5 fw-bold text-white mb-3">
+        <i class="fas fa-list text-info me-2"></i> <%= t('pc.saved_list') %>
+        <span class="badge bg-secondary ms-1"><%= codes.length %></span>
+      </h2>
+
+      <% if (codes.length === 0) { %>
+        <div class="text-center text-secondary py-5"><%= t('common.empty') %></div>
+      <% } else { %>
+        <div class="d-flex flex-column gap-3">
+          <% codes.forEach(c => { %>
+            <div class="dynamic-item">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="pc-code-display"><%= c.code %></span>
+                  <button type="button" class="btn-action btn-soft py-1 px-2" data-copy-text="<%= c.code %>" data-copy-msg="<%= t('common.copied') %>">
+                    <i class="fas fa-copy"></i>
+                  </button>
+                  <strong class="text-white"><%= c.label || '—' %></strong>
+                  <% if (c.is_active) { %>
+                    <span class="status-badge active"><%= t('common.active') %></span>
+                  <% } else { %>
+                    <span class="status-badge blocked"><%= t('common.disabled') %></span>
+                  <% } %>
+                </div>
+                <div class="d-inline-flex gap-1">
+                  <form method="POST" action="/playlist-codes/<%= c.id %>/toggle" class="d-inline" data-admin-perm="playlist_codes_manage">
+                    <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                    <button type="submit" class="btn-action btn-soft" title="<%= t('pc.toggle') %>">
+                      <i class="fas <%= c.is_active ? 'fa-toggle-on text-success' : 'fa-toggle-off text-secondary' %>"></i>
+                    </button>
+                  </form>
+                  <a href="/playlist-codes?edit=<%= c.id %>" class="btn-action btn-edit" title="<%= t('common.edit') %>"><i class="fas fa-edit"></i></a>
+                  <button type="button" class="btn-action btn-delete"
+                          data-admin-perm="playlist_codes_manage"
+                          data-admin-confirm
+                          data-confirm-post="1"
+                          data-confirm-action="/playlist-codes/<%= c.id %>/delete"
+                          data-confirm-title="<%= t('common.delete') %>"
+                          data-confirm-message="<%= c.code %> — <%= c.label || '' %>"
+                          data-confirm-ok="<%= t('common.delete') %>"
+                          data-confirm-cancel="<%= t('common.cancel') %>">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="small text-secondary text-break mb-2" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
+                <%= c.m3u_url %>
+              </div>
+
+              <div class="d-flex flex-wrap gap-2 small">
+                <span class="status-badge info">
+                  <% if (c.bind_mode === 'device') { %>
+                    <i class="fas fa-mobile-screen"></i> <%= c.bound_device_id %>
+                  <% } else { %>
+                    <i class="fas fa-globe"></i> <%= t('pc.bind_general') %>
+                  <% } %>
+                </span>
+                <span class="badge bg-dark border border-secondary border-opacity-25 text-light px-2 py-1 d-inline-flex align-items-center">
+                  <%= t('pc.used') %>: <%= c.used_count %> / <%= c.max_devices %>
+                </span>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const bindInput = document.getElementById('bindModeInput');
+  const maxWrap = document.getElementById('maxDevicesWrap');
+  const boundWrap = document.getElementById('boundDeviceWrap');
+  const devSelect = document.getElementById('boundDeviceSelect');
+  const devInput = document.getElementById('boundDeviceIdInput');
+  const maxInput = document.getElementById('maxDevicesInput');
+  const codeInput = document.getElementById('pcCode');
+
+  function syncBindUi() {
+    const isDevice = bindInput.value === 'device';
+    if (maxWrap) maxWrap.style.display = isDevice ? 'none' : 'block';
+    if (boundWrap) boundWrap.style.display = isDevice ? 'block' : 'none';
+    document.querySelectorAll('[data-bind-choice]').forEach(btn => {
+      btn.classList.toggle('is-selected', btn.getAttribute('data-bind-choice') === bindInput.value);
+    });
+  }
+  document.querySelectorAll('[data-bind-choice]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      bindInput.value = btn.getAttribute('data-bind-choice');
+      syncBindUi();
+    });
+  });
+  syncBindUi();
+
+  if (devSelect && devInput) {
+    devSelect.addEventListener('change', () => { if (devSelect.value) devInput.value = devSelect.value; });
+  }
+
+  document.getElementById('decMaxBtn')?.addEventListener('click', () => {
+    maxInput.value = Math.max(1, (parseInt(maxInput.value, 10) || 1) - 1);
+  });
+  document.getElementById('incMaxBtn')?.addEventListener('click', () => {
+    maxInput.value = (parseInt(maxInput.value, 10) || 1) + 1;
+  });
+
+  document.getElementById('generateCodeBtn')?.addEventListener('click', () => {
+    codeInput.value = String(Math.floor(100000 + Math.random() * 900000));
+  });
+
+  document.querySelectorAll('[data-code-mode]').forEach(label => {
+    label.addEventListener('click', () => {
+      document.querySelectorAll('[data-code-mode]').forEach(l => l.classList.remove('is-selected'));
+      label.classList.add('is-selected');
+      const mode = label.getAttribute('data-code-mode');
+      if (mode === 'random' && !codeInput.value) {
+        codeInput.value = String(Math.floor(100000 + Math.random() * 900000));
+      }
+    });
+  });
+})();
+</script>
+
+<%- include('partials/foot') %>

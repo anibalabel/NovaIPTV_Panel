@@ -1,0 +1,484 @@
+<%- include('partials/head', { pageTitle: t('dash.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-gauge-high"></i> <%= t('dash.title') %></h1>
+    <p><%= t('dash.sub') %></p>
+  </div>
+  <div class="admin-page__actions">
+    <a href="/devices/add" class="btn btn-primary-grad btn-sm px-3 py-2">
+      <i class="fas fa-plus me-1"></i> <%= t('nav.add_device') %>
+    </a>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  <div class="col-xl-3 col-lg-6 col-md-6 col-12">
+    <div class="stats-card">
+      <i class="fas fa-mobile-alt text-info fa-2x mb-2"></i>
+      <div class="stats-number" id="statTotalDevices"><%= stats.total %></div>
+      <div><%= t('dash.total_devices') %></div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-lg-6 col-md-6 col-12">
+    <div class="stats-card">
+      <i class="fas fa-check-circle text-success fa-2x mb-2"></i>
+      <div class="stats-number" id="statActiveDevices"><%= stats.active %></div>
+      <div><%= t('dash.active_devices') %></div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-lg-6 col-md-6 col-12">
+    <div class="stats-card">
+      <i class="fas fa-times-circle text-danger fa-2x mb-2"></i>
+      <div class="stats-number" id="statExpiredDevices"><%= stats.expiredBlocked %></div>
+      <div><%= t('dash.expired_devices') %></div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-lg-6 col-md-6 col-12">
+    <div class="stats-card">
+      <i class="fas fa-signal text-info fa-2x mb-2"></i>
+      <div class="stats-number">
+        <span id="onlineCount"><%= stats.online %></span> / <span id="offlineCount"><%= stats.offline %></span>
+      </div>
+      <div><%= t('dash.presence_now') %></div>
+      <button type="button" id="filterOnlineNowBtn" class="quick-connected-btn">
+        <i class="fas fa-satellite-dish"></i> <%= t('dash.show_connected') %>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Expiring banner -->
+<a href="/expiring" class="text-decoration-none d-block mb-4 rounded-3 p-3 p-md-4 admin-expiring-banner">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+      <div class="admin-expiring-banner-icon"><i class="fas fa-hourglass-half"></i></div>
+      <div>
+        <div class="fw-bold text-white"><%= t('dash.expiring_title') %></div>
+        <div class="small text-white-50"><%= t('dash.expiring_sub') %></div>
+      </div>
+    </div>
+    <span class="badge rounded-pill admin-expiring-badge px-3 py-2" id="statExpiringSoon"><%= stats.expiringSoon %></span>
+  </div>
+</a>
+
+<!-- Filter Bar -->
+<div class="filter-bar">
+  <div class="filter-pills">
+    <button type="button" class="filter-btn active" data-filter=""><%= t('common.all') %></button>
+    <button type="button" class="filter-btn" data-filter="active"><%= t('common.active') %></button>
+    <button type="button" class="filter-btn" data-filter="expired"><%= t('common.expired') %></button>
+    <button type="button" class="filter-btn" data-filter="blocked"><%= t('common.blocked') %></button>
+  </div>
+
+  <div class="device-id-search" role="search">
+    <div class="device-id-search__field">
+      <i class="fas fa-magnifying-glass device-id-search__icon"></i>
+      <input type="search" id="deviceIdSearch" class="device-id-search__input" placeholder="<%= t('dash.search_placeholder') %>" autocomplete="off">
+      <button type="button" class="device-id-search__clear" id="deviceIdSearchClear" aria-label="<%= t('common.close') %>">
+        <i class="fas fa-xmark"></i>
+      </button>
+    </div>
+  </div>
+
+  <button type="button" class="filter-btn filter-btn-group" id="sortByAccountBtn">
+    <i class="fas fa-layer-group"></i> <%= t('dash.group_account') %>
+  </button>
+</div>
+
+<!-- Devices Table -->
+<div class="admin-shell-card p-3 p-md-4 mb-3">
+  <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+    <button type="button" id="bulkDeleteBtn" class="btn-action btn-delete" style="display:none;" data-admin-perm="devices_delete">
+      <i class="fas fa-trash"></i>
+      <span><%= t('dash.delete_selected') %></span>
+      <span class="badge bg-dark ms-1" id="bulkDeleteCount">0</span>
+    </button>
+  </div>
+
+  <p class="admin-scroll-hint mb-2">
+    <i class="fas fa-arrows-left-right"></i> <span><%= t('common.swipe_hint') %></span>
+  </p>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" id="devicesTable">
+      <thead>
+        <tr>
+          <th style="width:36px;"><input type="checkbox" id="chkAll" class="form-check-input" aria-label="Select all"></th>
+          <th><%= t('dash.col_name') %></th>
+          <th><%= t('dash.col_id') %></th>
+          <th><%= t('dash.col_account') %></th>
+          <th class="text-center"><%= t('dash.col_platform') %></th>
+          <th><%= t('dash.col_activated') %></th>
+          <th><%= t('dash.col_expires') %></th>
+          <th><%= t('dash.col_connection') %></th>
+          <th><%= t('common.status') %></th>
+          <th><%= t('common.actions') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (devices.length === 0) { %>
+          <tr data-empty-row="1">
+            <td colspan="10" class="text-center text-secondary py-5"><%= t('common.empty') %></td>
+          </tr>
+        <% } else { %>
+          <% devices.forEach(function(device) { %>
+            <%- include('partials/device_row', { device }) %>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="admin-pager" id="devicesTablePager" hidden>
+    <div class="admin-pager__inner"></div>
+  </nav>
+</div>
+
+<!-- Bulk Delete Modal -->
+<div class="modal fade" id="bulkDeleteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content admin-modal-surface">
+      <div class="modal-header border-secondary border-opacity-25">
+        <h5 class="modal-title fw-bold"><%= t('dash.bulk_title') %></h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2"><%= t('dash.bulk_msg') %> <strong class="text-danger" id="bulkDeleteConfirmCount">0</strong> <%= t('dash.bulk_unit') %></p>
+        <div class="p-3 rounded-3 small" style="background:rgba(127,29,29,.45);border:1px solid rgba(248,113,113,.4);color:#fecaca;">
+          <%= t('dash.delete_warn') %>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary border-opacity-25">
+        <button type="button" class="btn btn-soft rounded-pill px-4" data-bs-dismiss="modal"><%= t('common.cancel') %></button>
+        <button type="button" class="btn btn-danger rounded-pill px-4 fw-bold" id="bulkDeleteConfirmBtn"><%= t('dash.delete_ok') %></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const DEVICES_PER_PAGE = 12;
+  const txtOnline = <%- JSON.stringify(t('dash.online')) %>;
+  const txtOffline = <%- JSON.stringify(t('dash.offline')) %>;
+  const txtNewDevice = <%- JSON.stringify(t('dash.new_device_toast')) %>;
+  const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
+
+  let devicesPage = 1;
+  let onlineOnlyMode = false;
+  let sortActive = false;
+  let originalOrder = null;
+  let rowsFetchInFlight = false;
+
+  const knownIds = new Set(
+    Array.from(document.querySelectorAll('#devicesTable tbody tr[data-device-row-id]'))
+      .map(tr => parseInt(tr.getAttribute('data-device-row-id') || '0', 10))
+      .filter(n => n > 0)
+  );
+
+  const pager = document.getElementById('devicesTablePager');
+  const pagerInner = pager ? pager.querySelector('.admin-pager__inner') : null;
+
+  function renderPager(pages) {
+    if (!pager || !pagerInner) return;
+    if (pages <= 1) { pager.hidden = true; pagerInner.innerHTML = ''; return; }
+    pager.hidden = false;
+    const prev = isRtl ? '»' : '«';
+    const next = isRtl ? '«' : '»';
+    let html = devicesPage <= 1
+      ? `<span class="admin-pager__btn is-disabled">${prev}</span>`
+      : `<button type="button" class="admin-pager__btn" data-page="${devicesPage - 1}">${prev}</button>`;
+    for (let i = 1; i <= pages; i++) {
+      if (i <= 2 || i > pages - 2 || Math.abs(i - devicesPage) <= 1) {
+        html += i === devicesPage
+          ? `<span class="admin-pager__btn is-active">${i}</span>`
+          : `<button type="button" class="admin-pager__btn" data-page="${i}">${i}</button>`;
+      } else if (html.slice(-18) !== '…</span>') {
+        html += `<span class="admin-pager__btn admin-pager__ellipsis">…</span>`;
+      }
+    }
+    html += devicesPage >= pages
+      ? `<span class="admin-pager__btn is-disabled">${next}</span>`
+      : `<button type="button" class="admin-pager__btn" data-page="${devicesPage + 1}">${next}</button>`;
+    pagerInner.innerHTML = html;
+  }
+
+  if (pagerInner) {
+    pagerInner.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-page]');
+      if (!btn) return;
+      devicesPage = parseInt(btn.getAttribute('data-page'), 10) || 1;
+      applyFilters(true);
+    });
+  }
+
+  function applyFilters(keepPage) {
+    if (!keepPage) devicesPage = 1;
+    const activeBtn = document.querySelector('.filter-pills .filter-btn.active');
+    const status = activeBtn ? (activeBtn.dataset.filter || '') : '';
+    const q = (document.getElementById('deviceIdSearch').value || '').trim().toLowerCase();
+    const rows = Array.from(document.querySelectorAll('#devicesTable tbody tr[data-device-row-id]'));
+    const matching = [];
+
+    rows.forEach(tr => {
+      const okStatus = !status || tr.dataset.status === status;
+      const okOnline = !onlineOnlyMode || tr.dataset.online === '1';
+      const idVal = (tr.dataset.deviceId || '').toLowerCase();
+      const nameVal = (tr.dataset.deviceName || '').toLowerCase();
+      const accVal = (tr.dataset.account || '').toLowerCase();
+      const okSearch = !q || idVal.includes(q) || nameVal.includes(q) || accVal.includes(q);
+      const match = okStatus && okOnline && okSearch;
+      tr.style.display = 'none';
+      if (match) matching.push(tr);
+    });
+
+    const pages = Math.max(1, Math.ceil(matching.length / DEVICES_PER_PAGE));
+    if (devicesPage > pages) devicesPage = pages;
+    const start = (devicesPage - 1) * DEVICES_PER_PAGE;
+    matching.slice(start, start + DEVICES_PER_PAGE).forEach(tr => { tr.style.display = ''; });
+    renderPager(pages);
+    refreshBulkUi();
+  }
+
+  document.querySelectorAll('.filter-pills .filter-btn').forEach(btn => {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.filter-pills .filter-btn').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      applyFilters(false);
+    });
+  });
+
+  const searchEl = document.getElementById('deviceIdSearch');
+  const clearEl = document.getElementById('deviceIdSearchClear');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => {
+      clearEl.classList.toggle('is-visible', searchEl.value.trim().length > 0);
+      applyFilters(false);
+    });
+  }
+  if (clearEl && searchEl) {
+    clearEl.addEventListener('click', () => {
+      searchEl.value = '';
+      clearEl.classList.remove('is-visible');
+      applyFilters(false);
+      searchEl.focus();
+    });
+  }
+
+  const onlineBtn = document.getElementById('filterOnlineNowBtn');
+  if (onlineBtn) {
+    onlineBtn.addEventListener('click', function () {
+      onlineOnlyMode = !onlineOnlyMode;
+      this.classList.toggle('active', onlineOnlyMode);
+      applyFilters(false);
+    });
+  }
+
+  // Group by Account
+  const colors = ['rgba(37,99,235,.18)', 'rgba(5,150,105,.18)', 'rgba(217,119,6,.18)', 'rgba(124,58,237,.18)', 'rgba(6,182,212,.18)', 'rgba(236,72,153,.18)'];
+  const sortBtn = document.getElementById('sortByAccountBtn');
+  if (sortBtn) {
+    sortBtn.addEventListener('click', function () {
+      const tbody = document.querySelector('#devicesTable tbody');
+      const rows = Array.from(tbody.querySelectorAll('tr[data-device-row-id]'));
+      if (!sortActive) {
+        originalOrder = rows.slice();
+        rows.sort((a, b) => {
+          const x = a.dataset.account || '', y = b.dataset.account || '';
+          if (x === y) return 0;
+          if (!x) return 1;
+          if (!y) return -1;
+          return x.localeCompare(y);
+        });
+        const cmap = {};
+        let idx = 0;
+        rows.forEach(r => {
+          tbody.appendChild(r);
+          const acc = r.dataset.account || '';
+          if (acc) {
+            if (!cmap[acc]) cmap[acc] = colors[idx++ % colors.length];
+            r.style.backgroundColor = cmap[acc];
+          } else {
+            r.style.backgroundColor = '';
+          }
+        });
+        this.classList.add('active');
+        sortActive = true;
+      } else {
+        if (originalOrder) originalOrder.forEach(r => { r.style.backgroundColor = ''; tbody.appendChild(r); });
+        this.classList.remove('active');
+        sortActive = false;
+      }
+      applyFilters(true);
+    });
+  }
+
+  // Bulk delete
+  const bulkBtn = document.getElementById('bulkDeleteBtn');
+  const bulkCount = document.getElementById('bulkDeleteCount');
+  const chkAll = document.getElementById('chkAll');
+  const bulkModalEl = document.getElementById('bulkDeleteModal');
+  const bulkConfirmCount = document.getElementById('bulkDeleteConfirmCount');
+  const bulkConfirmBtn = document.getElementById('bulkDeleteConfirmBtn');
+
+  function visibleChecks() {
+    return Array.from(document.querySelectorAll('#devicesTable tbody tr[data-device-row-id]'))
+      .filter(tr => tr.style.display !== 'none')
+      .map(tr => tr.querySelector('.rowChk'))
+      .filter(Boolean);
+  }
+  function selectedIds() {
+    return Array.from(document.querySelectorAll('.rowChk:checked'))
+      .map(c => parseInt(c.dataset.id || '0', 10))
+      .filter(n => n > 0);
+  }
+  function refreshBulkUi() {
+    const n = selectedIds().length;
+    if (bulkBtn) bulkBtn.style.display = n > 0 ? 'inline-flex' : 'none';
+    if (bulkCount) bulkCount.textContent = String(n);
+    if (bulkConfirmCount) bulkConfirmCount.textContent = String(n);
+    if (chkAll) {
+      const vis = visibleChecks();
+      const ch = vis.filter(c => c.checked).length;
+      chkAll.checked = vis.length > 0 && ch === vis.length;
+      chkAll.indeterminate = ch > 0 && ch < vis.length;
+    }
+  }
+
+  document.addEventListener('change', (e) => {
+    if (e.target === chkAll) {
+      visibleChecks().forEach(c => { c.checked = chkAll.checked; });
+      refreshBulkUi();
+    } else if (e.target && e.target.classList && e.target.classList.contains('rowChk')) {
+      refreshBulkUi();
+    }
+  });
+
+  if (bulkBtn && bulkModalEl) {
+    bulkBtn.addEventListener('click', () => {
+      if (window.ADMIN_PERMS && window.ADMIN_PERMS.devices_delete === false) return;
+      refreshBulkUi();
+      bootstrap.Modal.getOrCreateInstance(bulkModalEl).show();
+    });
+  }
+
+  if (bulkConfirmBtn) {
+    bulkConfirmBtn.addEventListener('click', async () => {
+      const ids = selectedIds();
+      if (!ids.length) return;
+      bulkConfirmBtn.disabled = true;
+      try {
+        const res = await fetch('/panel-api/bulk-delete-devices', {
+          method: 'POST',
+          headers: window.adminCsrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ ids, csrf_token: window.ADMIN_CSRF_TOKEN || '' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data || !data.success) {
+          window.showAdminToast((data && data.message) || 'Delete failed');
+          return;
+        }
+        ids.forEach(id => {
+          const tr = document.querySelector(`#devicesTable tbody tr[data-device-row-id="${id}"]`);
+          if (tr) tr.remove();
+          knownIds.delete(id);
+        });
+        bootstrap.Modal.getOrCreateInstance(bulkModalEl).hide();
+        applyFilters(true);
+        pollPresence();
+      } catch {
+        window.showAdminToast(<%- JSON.stringify(t('common.network_error')) %>);
+      } finally {
+        bulkConfirmBtn.disabled = false;
+      }
+    });
+  }
+
+  // Live Presence Polling
+  function updateStats(stats) {
+    if (!stats) return;
+    document.getElementById('statTotalDevices').textContent = stats.total;
+    document.getElementById('statActiveDevices').textContent = stats.active;
+    document.getElementById('statExpiredDevices').textContent = stats.expiredBlocked;
+    document.getElementById('statExpiringSoon').textContent = stats.expiringSoon;
+    document.getElementById('onlineCount').textContent = stats.online;
+    document.getElementById('offlineCount').textContent = stats.offline;
+  }
+
+  function pollPresence() {
+    fetch('/panel-api/device-status')
+      .then(r => r.json())
+      .then(data => {
+        if (!data || !data.success || !Array.isArray(data.devices)) return;
+        updateStats(data.stats);
+
+        const apiIds = new Set(data.devices.map(d => d.id));
+        document.querySelectorAll('#devicesTable tbody tr[data-device-row-id]').forEach(tr => {
+          const id = parseInt(tr.getAttribute('data-device-row-id'), 10);
+          if (!apiIds.has(id)) { tr.remove(); knownIds.delete(id); }
+        });
+
+        const needRows = [];
+        data.devices.forEach(d => {
+          const tr = document.querySelector(`#devicesTable tbody tr[data-device-row-id="${d.id}"]`);
+          if (!tr) {
+            if (!knownIds.has(d.id)) needRows.push(d.id);
+            return;
+          }
+          if (d.sync_sig && tr.getAttribute('data-sync-sig') !== d.sync_sig) {
+            needRows.push(d.id);
+          }
+          tr.dataset.online = d.online ? '1' : '0';
+          tr.classList.toggle('row-online', !!d.online);
+          const conn = tr.querySelector('.connection');
+          if (conn) {
+            conn.innerHTML = d.online
+              ? `<span class="text-success fw-semibold">● ${txtOnline}</span>`
+              : `<span class="text-secondary">● ${txtOffline}</span>`;
+          }
+        });
+
+        if (needRows.length && !rowsFetchInFlight) {
+          rowsFetchInFlight = true;
+          fetch('/panel-api/device-rows?ids=' + encodeURIComponent(needRows.join(',')))
+            .then(r => r.json())
+            .then(payload => {
+              if (!payload || !payload.success) return;
+              const tbody = document.querySelector('#devicesTable tbody');
+              const empty = tbody.querySelector('tr[data-empty-row]');
+              if (empty) empty.remove();
+              let added = 0;
+              (payload.rows || []).forEach(row => {
+                const temp = document.createElement('tbody');
+                temp.innerHTML = row.html.trim();
+                const newTr = temp.firstElementChild;
+                if (!newTr) return;
+                const oldTr = tbody.querySelector(`tr[data-device-row-id="${row.id}"]`);
+                if (oldTr) {
+                  oldTr.replaceWith(newTr);
+                } else {
+                  newTr.classList.add('device-row-new');
+                  tbody.insertBefore(newTr, tbody.firstChild);
+                  added++;
+                }
+                knownIds.add(row.id);
+              });
+              if (added > 0) window.showAdminToast(txtNewDevice);
+              applyFilters(true);
+            })
+            .catch(() => {})
+            .finally(() => { rowsFetchInFlight = false; });
+        }
+      })
+      .catch(() => {});
+  }
+
+  applyFilters(true);
+  setInterval(pollPresence, 5000);
+})();
+</script>
+
+<%- include('partials/foot') %>

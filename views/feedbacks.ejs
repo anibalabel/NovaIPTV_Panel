@@ -1,0 +1,55 @@
+<%- include('partials/head', { pageTitle: t('fb.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-bell"></i> <%= t('fb.title') %></h1>
+    <p><%= t('fb.sub') %></p>
+  </div>
+</div>
+
+<div class="admin-shell-card p-3 p-md-4">
+  <% if (feedbacks.length === 0) { %>
+    <div class="text-center text-secondary py-5"><%= t('common.empty') %></div>
+  <% } else { %>
+    <div class="d-flex flex-column gap-3">
+      <% feedbacks.forEach(fb => { %>
+        <div class="dynamic-item">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <strong class="text-white"><%= fb.subject || fb.sender_name || 'Feedback' %></strong>
+              <span class="status-badge <%= fb.is_read ? 'blocked' : 'info' %>"><%= fb.is_read ? t('fb.read') : t('fb.unread') %></span>
+              <% if (fb.device_id) { %><span class="device-id-pill"><%= fb.device_id %></span><% } %>
+            </div>
+            <div class="d-inline-flex gap-1 align-items-center">
+              <span class="small text-secondary me-2"><%= fb.createdFmt %></span>
+              <% if (!fb.is_read) { %>
+                <form method="POST" action="/feedbacks/<%= fb.id %>/read" class="d-inline" data-admin-perm="feedbacks">
+                  <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                  <button type="submit" class="btn-action btn-soft"><%= t('fb.mark_read') %></button>
+                </form>
+              <% } %>
+              <button type="button" class="btn-action btn-delete"
+                      data-admin-perm="feedbacks_delete"
+                      data-admin-confirm data-confirm-post="1"
+                      data-confirm-action="/feedbacks/<%= fb.id %>/delete"
+                      data-confirm-title="<%= t('common.delete') %>"
+                      data-confirm-message="<%= fb.subject || fb.sender_name || 'Feedback' %>"
+                      data-confirm-ok="<%= t('common.delete') %>"
+                      data-confirm-cancel="<%= t('common.cancel') %>">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          <div class="small text-secondary mb-1">
+            <% if (fb.sender_name) { %><%= fb.sender_name %> <% } %>
+            <% if (fb.contact) { %>&middot; <%= fb.contact %><% } %>
+          </div>
+          <div class="text-light" style="white-space:pre-wrap;"><%= fb.message %></div>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/foot') %>

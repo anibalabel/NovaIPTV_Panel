@@ -1,0 +1,150 @@
+<%- include('partials/head', { pageTitle: t('staff.title') }) %>
+
+<div class="admin-page__header">
+  <div>
+    <span class="admin-page__eyebrow"><%= t('eyebrow') %></span>
+    <h1><i class="fas fa-user-shield"></i> <%= t('staff.title') %></h1>
+    <p><%= t('staff.sub') %></p>
+  </div>
+</div>
+
+<% if (!perms.users_manage && !perms.users_create) { %>
+  <%- include('partials/readonly_banner') %>
+<% } %>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="admin-shell-card p-3 p-md-4 h-100">
+      <h2 class="h5 fw-bold text-white mb-3"><i class="fas fa-user-plus text-info me-2"></i><%= t('staff.add_title') %></h2>
+      <form method="POST" action="/staff/create" data-admin-perm="users_create">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+        <fieldset <%= perms.users_create ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
+          <div class="mb-3">
+            <label class="form-label"><%= t('login.username') %> *</label>
+            <input type="text" class="form-control" name="username" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label"><%= t('staff.email') %></label>
+            <input type="email" class="form-control" name="email">
+          </div>
+          <div class="mb-3">
+            <label class="form-label"><%= t('login.password') %> *</label>
+            <input type="password" class="form-control" name="password" minlength="8" required>
+          </div>
+          <div class="mb-4">
+            <label class="form-label"><%= t('staff.role') %></label>
+            <select class="form-select" name="role">
+              <% if (admin && admin.role === 'superadmin') { %>
+                <option value="superadmin"><%= t('staff.role_superadmin') %></option>
+              <% } %>
+              <option value="admin"><%= t('staff.role_admin') %></option>
+              <option value="moderator"><%= t('staff.role_moderator') %></option>
+              <option value="viewer" selected><%= t('staff.role_viewer') %></option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary-grad w-100">
+            <i class="fas fa-plus me-1"></i> <%= t('staff.add_btn') %>
+          </button>
+        </fieldset>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="admin-shell-card p-3 p-md-4 h-100">
+      <h2 class="h5 fw-bold text-white mb-3"><i class="fas fa-users text-info me-2"></i><%= t('staff.list_title') %></h2>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead>
+            <tr>
+              <th><%= t('login.username') %></th>
+              <th><%= t('staff.email') %></th>
+              <th><%= t('staff.role') %></th>
+              <th><%= t('common.status') %></th>
+              <th><%= t('staff.last_login') %></th>
+              <th><%= t('common.actions') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% staff.forEach(s => { %>
+              <tr>
+                <td class="fw-bold text-white">
+                  <%= s.username %>
+                  <% if (admin && admin.id === s.id) { %>
+                    <span class="badge bg-info text-dark ms-1" style="font-size:.65rem;">YOU</span>
+                  <% } %>
+                </td>
+                <td class="small text-secondary"><%= s.email || '—' %></td>
+                <td>
+                  <form method="POST" action="/staff/<%= s.id %>/role" class="d-inline-flex gap-1 align-items-center" data-admin-perm="users_manage">
+                    <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                    <select name="role" class="form-select form-select-sm" style="width:auto;" <%= perms.users_manage ? '' : 'disabled' %>>
+                      <% if (s.role === 'superadmin' || (admin && admin.role === 'superadmin')) { %>
+                        <option value="superadmin" <%= s.role === 'superadmin' ? 'selected' : '' %>><%= t('staff.role_superadmin') %></option>
+                      <% } %>
+                      <option value="admin" <%= s.role === 'admin' ? 'selected' : '' %>><%= t('staff.role_admin') %></option>
+                      <option value="moderator" <%= s.role === 'moderator' ? 'selected' : '' %>><%= t('staff.role_moderator') %></option>
+                      <option value="viewer" <%= s.role === 'viewer' ? 'selected' : '' %>><%= t('staff.role_viewer') %></option>
+                    </select>
+                    <% if (perms.users_manage) { %>
+                      <button type="submit" class="btn-action btn-soft py-1 px-2" title="<%= t('common.apply') %>"><i class="fas fa-check"></i></button>
+                    <% } %>
+                  </form>
+                </td>
+                <td>
+                  <span class="status-badge <%= s.is_active ? 'active' : 'blocked' %>">
+                    <%= s.is_active ? t('common.active') : t('common.disabled') %>
+                  </span>
+                </td>
+                <td class="small text-nowrap"><%= s.lastLoginFmt %></td>
+                <td class="text-nowrap">
+                  <div class="d-flex flex-column gap-1">
+                    <div class="d-inline-flex gap-1">
+                      <form method="POST" action="/staff/<%= s.id %>/toggle" class="d-inline" data-admin-perm="users_manage"
+                            data-admin-confirm data-confirm-tone="warn"
+                            data-confirm-title="<%= t('staff.toggle') %>"
+                            data-confirm-message="<%= s.username %>"
+                            data-confirm-ok="<%= t('common.confirm') %>"
+                            data-confirm-cancel="<%= t('common.cancel') %>">
+                        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                        <button type="submit" class="btn-action btn-soft" title="<%= t('staff.toggle') %>">
+                          <i class="fas fa-power-off"></i>
+                        </button>
+                      </form>
+                      <button type="button" class="btn-action btn-delete"
+                              data-admin-perm="users_manage"
+                              data-admin-confirm
+                              data-confirm-post="1"
+                              data-confirm-action="/staff/<%= s.id %>/delete"
+                              data-confirm-title="<%= t('common.delete') %>"
+                              data-confirm-message="<%= s.username %>"
+                              data-confirm-ok="<%= t('common.delete') %>"
+                              data-confirm-cancel="<%= t('common.cancel') %>">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </div>
+                    <% if (perms.users_manage) { %>
+                      <form method="POST" action="/staff/<%= s.id %>/password" class="d-inline-flex gap-1" data-admin-perm="users_manage"
+                            data-admin-confirm data-confirm-tone="warn" data-confirm-minlength="8" data-confirm-minlength-name="new_password"
+                            data-confirm-minlength-msg="<%= t('staff.err_pw_len') %>"
+                            data-confirm-title="<%= t('staff.reset_pw') %>"
+                            data-confirm-message="<%= s.username %>"
+                            data-confirm-ok="<%= t('common.save') %>"
+                            data-confirm-cancel="<%= t('common.cancel') %>">
+                        <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                        <input type="password" name="new_password" class="form-control form-control-sm" placeholder="<%= t('staff.new_pw') %>" style="width:130px;">
+                        <button type="submit" class="btn-action btn-edit py-1 px-2" title="<%= t('staff.reset_pw') %>"><i class="fas fa-key"></i></button>
+                      </form>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/foot') %>

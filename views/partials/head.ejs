@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html dir="<%= dir %>" lang="<%= lang %>">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="<%= csrfToken %>">
+  <title><%= typeof pageTitle !== 'undefined' && pageTitle ? pageTitle + ' — ' : '' %><%= t('brand') %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/admin-ui.css">
+</head>
+<body class="admin-app">
+  <script>
+    window.ADMIN_CSRF_TOKEN = <%- JSON.stringify(csrfToken) %>;
+    window.ADMIN_PERMS = <%- JSON.stringify(perms) %>;
+    window.ADMIN_DENIED_GENERIC = <%- JSON.stringify(t('common.denied_generic')) %>;
+  </script>
+
+  <nav class="navbar navbar-expand-lg navbar-dark admin-navbar sticky-top">
+    <div class="container-fluid px-3 px-lg-4 admin-navbar-inner">
+      <a class="navbar-brand navbar-brand-pillar" href="/">
+        <i class="fas fa-shield-alt"></i>
+        <span><%= t('brand') %></span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <div class="d-flex flex-column flex-lg-row navbar-collapse-inner align-items-lg-center">
+          <div class="admin-navbar-center-shell">
+            <ul class="navbar-nav navbar-nav-main flex-wrap gap-1">
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'dashboard' ? 'active' : '' %>" href="/">
+                  <i class="fas fa-home"></i><span><%= t('nav.dashboard') %></span>
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'add_device' ? 'active' : '' %>" href="/devices/add">
+                  <i class="fas fa-plus-circle"></i><span><%= t('nav.add_device') %></span>
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'staff' ? 'active' : '' %>" href="/staff">
+                  <i class="fas fa-user-shield"></i><span><%= t('nav.staff') %></span>
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'activations' ? 'active' : '' %>" href="/activations">
+                  <i class="fas fa-list"></i><span><%= t('nav.activations') %></span>
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'playlist_codes' ? 'active' : '' %>" href="/playlist-codes">
+                  <i class="fas fa-qrcode"></i><span><%= t('nav.playlist_codes') %></span>
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link <%= active === 'settings' ? 'active' : '' %>" href="/settings">
+                  <i class="fas fa-cog"></i><span><%= t('nav.settings') %></span>
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <ul class="navbar-nav navbar-nav-tools align-items-center flex-row flex-wrap gap-2">
+            <li class="nav-item d-flex align-items-center gap-2">
+              <a class="nav-link notif-link <%= active === 'expiring' ? 'active' : '' %>" href="/expiring" title="<%= t('nav.expiring') %>">
+                <i class="fas fa-hourglass-half"></i>
+                <% if (navCounts.expiringSoon > 0) { %>
+                  <span class="notif-badge notif-badge--warn"><%= navCounts.expiringSoon %></span>
+                <% } %>
+              </a>
+              <a class="nav-link notif-link <%= active === 'feedbacks' ? 'active' : '' %>" href="/feedbacks" title="<%= t('nav.feedbacks') %>">
+                <i class="fas fa-bell"></i>
+                <% if (navCounts.unreadFeedbacks > 0) { %>
+                  <span class="notif-badge"><%= navCounts.unreadFeedbacks %></span>
+                <% } %>
+              </a>
+              <a class="nav-link notif-link <%= active === 'crashes' ? 'active' : '' %>" href="/crash-reports" title="<%= t('nav.crashes') %>">
+                <i class="fas fa-bug"></i>
+                <% if (navCounts.unresolvedCrashes > 0) { %>
+                  <span class="notif-badge"><%= navCounts.unresolvedCrashes %></span>
+                <% } %>
+              </a>
+              <a class="nav-link notif-link notif-link--log <%= active === 'activity_log' ? 'active' : '' %>" href="/activity-log" title="<%= t('nav.activity_log') %>">
+                <i class="fas fa-clock-rotate-left"></i>
+              </a>
+            </li>
+
+            <li class="nav-item d-flex align-items-center">
+              <div class="lang-toggle">
+                <span class="lang-toggle-icon"><i class="fas fa-globe"></i></span>
+                <div class="lang-toggle-buttons">
+                  <a href="<%= currentPath %>?lang=es" class="lang-toggle-btn <%= lang === 'es' ? 'active' : '' %>">ES</a>
+                  <a href="<%= currentPath %>?lang=en" class="lang-toggle-btn <%= lang === 'en' ? 'active' : '' %>">EN</a>
+                  <a href="<%= currentPath %>?lang=ar" class="lang-toggle-btn <%= lang === 'ar' ? 'active' : '' %>">AR</a>
+                </div>
+              </div>
+            </li>
+
+            <li class="nav-item">
+              <a class="nav-link <%= active === 'profile' ? 'active' : '' %>" href="/profile">
+                <i class="fas fa-user-circle"></i><span><%= admin ? admin.username : t('nav.account') %></span>
+              </a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="/logout">
+                <i class="fas fa-sign-out-alt"></i><span><%= t('nav.logout') %></span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid admin-main px-3 px-lg-4">
+    <% if (flash && flash.message) { %>
+      <div class="alert alert-<%= flash.type || 'info' %> alert-dismissible fade show border-0 shadow-sm mb-3" role="alert" style="border-radius:14px;">
+        <%= flash.message %>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="<%= t('common.close') %>"></button>
+      </div>
+    <% } %>
