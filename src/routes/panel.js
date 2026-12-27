@@ -6,6 +6,7 @@ const {
   DEFAULT_M3U_PARAMS,
   parseLoginServers,
   mergeUpdatedLoginServers,
+  parseM3uCredentials,
   buildM3uUrl,
   replaceUrlHost,
   resolvePlaylistCode,
@@ -733,7 +734,7 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
   try {
     await ensurePlaylistCodeColumns();
     const editId = parseInt(req.body.edit_id || '0', 10) || 0;
-    const label = String(req.body.label || '').trim() || null;
+    let label = String(req.body.label || '').trim() || null;
     const codeMode = String(req.body.pc_code_mode || 'random').trim().toLowerCase();
     const bindMode = req.body.bind_mode === 'device' ? 'device' : 'general';
     const maxDevices = Math.max(1, parseInt(req.body.max_devices || '999', 10) || 999);
@@ -766,11 +767,16 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
       }
       serverId = srv.id;
       m3uUrl = buildM3uUrl(srv.url, xtreamUsername, xtreamPassword, m3uParams);
+      if (!label && xtreamUsername) label = xtreamUsername;
     } else {
       m3uUrl = String(req.body.m3u_url || '').trim();
       if (!m3uUrl) {
         setFlash(req, 'danger', res.locals.t('pc.err_url'));
         return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
+      }
+      if (!label) {
+        const parsedM3u = parseM3uCredentials(m3uUrl);
+        if (parsedM3u && parsedM3u.username) label = parsedM3u.username;
       }
     }
 

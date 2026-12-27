@@ -166,10 +166,10 @@ function isCodeExpired(pc) {
 
 function codeAccountTag(pc) {
   if (!pc) return '';
-  const user = String(pc.xtream_username || '').trim();
-  if (user) return user;
   const label = String(pc.label || '').trim();
   if (label) return label;
+  const user = String(pc.xtream_username || '').trim();
+  if (user) return user;
   return `code_${pc.code || ''}`.trim();
 }
 

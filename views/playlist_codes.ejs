@@ -37,6 +37,7 @@
           <div class="mb-3">
             <label class="form-label" for="pcLabel"><%= t('pc.label') %></label>
             <input type="text" class="form-control" id="pcLabel" name="label" value="<%= editing ? (editing.label || '') : '' %>" placeholder="<%= t('pc.label_ph') %>">
+            <span class="field-help">Si lo dejas vacío, tomará automáticamente el Username del M3U.</span>
           </div>
 
           <% if (!editing) { %>
@@ -385,6 +386,8 @@
       }
       document.getElementById('xtreamUserInput').value = user;
       document.getElementById('xtreamPassInput').value = pass;
+      const labelEl = document.getElementById('pcLabel');
+      if (labelEl && !labelEl.value.trim()) labelEl.value = user;
       const extras = new URLSearchParams();
       u.searchParams.forEach((v, k) => {
         if (k.toLowerCase() !== 'username' && k.toLowerCase() !== 'password') extras.append(k, v);

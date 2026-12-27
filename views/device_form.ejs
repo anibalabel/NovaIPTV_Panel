@@ -247,7 +247,7 @@
         search: opt.getAttribute('data-search') || opt.textContent.toLowerCase(),
       }));
 
-    const syncPcHint = () => {
+    const syncPcHint = (forceFillAccount) => {
       const opt = pcSelect.options[pcSelect.selectedIndex];
       if (!opt || !opt.value) {
         pcHint.textContent = '';
@@ -256,7 +256,7 @@
       const acc = opt.getAttribute('data-account') || '';
       const exp = opt.getAttribute('data-expires') || '';
       pcHint.textContent = `Cuenta: ${acc} · Caducidad del código: ${exp}`;
-      if (accInput && !accInput.value.trim() && acc) {
+      if (accInput && acc && (forceFillAccount || !accInput.value.trim())) {
         accInput.value = acc;
       }
     };
@@ -289,10 +289,10 @@
       });
 
       if (pcMatchCount) pcMatchCount.textContent = String(matches.length);
-      syncPcHint();
+      syncPcHint(false);
     };
 
-    pcSelect.addEventListener('change', syncPcHint);
+    pcSelect.addEventListener('change', () => syncPcHint(true));
     if (pcSearch) {
       pcSearch.addEventListener('input', filterPcOptions);
       pcSearch.addEventListener('keydown', (e) => {
@@ -302,7 +302,7 @@
         }
       });
     }
-    syncPcHint();
+    syncPcHint(false);
   }
 </script>
 
