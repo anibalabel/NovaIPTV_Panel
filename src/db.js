@@ -326,6 +326,24 @@ async function logActivity(req, action, targetType = null, targetId = null, deta
   }
 }
 
+async function assignDevicePlaylistCode(deviceId, codeId, oldDeviceId = null) {
+  if (oldDeviceId && oldDeviceId !== deviceId) {
+    await q('DELETE FROM playlist_code_devices WHERE device_id = ?', [oldDeviceId]);
+  }
+  const cleanDeviceId = String(deviceId || '').trim();
+  if (!cleanDeviceId) return;
+
+  const cleanCodeId = parseInt(codeId || '0', 10) || 0;
+  if (!cleanCodeId) {
+    await q('DELETE FROM playlist_code_devices WHERE device_id = ?', [cleanDeviceId]);
+    return;
+  }
+
+  // Enforce a single active playlist code per device: remove previous assignments first
+  await q('DELETE FROM playlist_code_devices WHERE device_id = ? AND code_id <> ?', [cleanDeviceId, cleanCodeId]);
+  await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [cleanCodeId, cleanDeviceId]);
+}
+
 let _pcColsEnsured = false;
 async function ensurePlaylistCodeColumns() {
   if (_pcColsEnsured) return;
@@ -336,6 +354,19 @@ async function ensurePlaylistCodeColumns() {
     await ensureColumn(pool, DB_NAME, 'playlist_codes', 'm3u_params', "`m3u_params` VARCHAR(255) NULL DEFAULT 'type=m3u_plus&output=mpegts' AFTER `xtream_password`");
     await ensureColumn(pool, DB_NAME, 'playlist_codes', 'expires_at', '`expires_at` TIMESTAMP NULL AFTER `m3u_url`');
     await ensureColumn(pool, DB_NAME, 'devices', 'playlist_code_id', '`playlist_code_id` INT NULL AFTER `bound_account`');
+
+    // Clean up any stale duplicate rows in playlist_code_devices safely
+    await q(
+      `DELETE pcd FROM playlist_code_devices pcd
+       INNER JOIN devices d ON d.device_id = pcd.device_id
+       WHERE d.playlist_code_id IS NOT NULL AND pcd.code_id <> d.playlist_code_id`
+    );
+    await q(
+      `DELETE p1 FROM playlist_code_devices p1
+       INNER JOIN playlist_code_devices p2
+         ON p1.device_id = p2.device_id AND p1.id < p2.id`
+    );
+
     _pcColsEnsured = true;
   } catch (err) {
     console.error('ensurePlaylistCodeColumns skipped:', err.message);
@@ -348,6 +379,7 @@ module.exports = {
   q,
   ensureSchema,
   ensurePlaylistCodeColumns,
+  assignDevicePlaylistCode,
   getSettings,
   setSetting,
   setSettingsBulk,

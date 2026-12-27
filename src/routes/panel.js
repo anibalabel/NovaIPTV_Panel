@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { q, getSettings, setSetting, setSettingsBulk, logActivity, ensurePlaylistCodeColumns } = require('../db');
+const { q, getSettings, setSetting, setSettingsBulk, logActivity, ensurePlaylistCodeColumns, assignDevicePlaylistCode } = require('../db');
 const {
   DEFAULT_M3U_PARAMS,
   parseLoginServers,
@@ -326,7 +326,15 @@ router.post('/panel-api/bulk-delete-devices', requireAuth, requirePerm('devices_
       return res.status(400).json({ success: false, message: 'No valid IDs provided' });
     }
     const placeholders = ids.map(() => '?').join(',');
+    const devRows = await q(`SELECT device_id FROM devices WHERE id IN (${placeholders})`, ids);
     const result = await q(`DELETE FROM devices WHERE id IN (${placeholders})`, ids);
+    if (devRows.length > 0) {
+      const dIds = devRows.map((d) => d.device_id).filter(Boolean);
+      if (dIds.length > 0) {
+        const dPh = dIds.map(() => '?').join(',');
+        await q(`DELETE FROM playlist_code_devices WHERE device_id IN (${dPh})`, dIds);
+      }
+    }
     await logActivity(req, 'devices_bulk_delete', 'device', ids.join(','), `Deleted ${result.affectedRows} device(s)`);
     res.json({ success: true, deleted: result.affectedRows || 0 });
   } catch (err) {
@@ -460,7 +468,7 @@ router.post('/devices/add', requireAuth, requirePerm('devices_add'), async (req,
       [deviceId, deviceName, boundAccount, linkedCode ? linkedCode.id : null, platform, customDomain, status, blockVpn, expiresAt, notes]
     );
     if (linkedCode) {
-      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [linkedCode.id, deviceId]);
+      await assignDevicePlaylistCode(deviceId, linkedCode.id);
     }
     await logActivity(req, 'device_add', 'device', result.insertId, { device_id: deviceId, duration, status, playlist_code_id: linkedCode ? linkedCode.id : null });
     setFlash(req, 'success', res.locals.t('dev.added'));
@@ -582,9 +590,7 @@ router.post('/devices/:id/edit', requireAuth, requirePerm('devices_edit'), async
        WHERE id = ?`,
       [deviceId, deviceName, boundAccount, linkedCode ? linkedCode.id : null, platform, customDomain, status, blockVpn, nextExpires, notes, id]
     );
-    if (linkedCode) {
-      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [linkedCode.id, deviceId]);
-    }
+    await assignDevicePlaylistCode(deviceId, linkedCode ? linkedCode.id : null, existing.device_id);
     await logActivity(req, 'device_edit', 'device', id, { device_id: deviceId, status, extendDuration, playlist_code_id: linkedCode ? linkedCode.id : null });
     setFlash(req, 'success', res.locals.t('dev.saved'));
     return res.redirect('/');
@@ -599,6 +605,9 @@ router.post('/devices/:id/delete', requireAuth, requirePerm('devices_delete'), a
     if (Number.isInteger(id) && id > 0) {
       const rows = await q('SELECT device_id FROM devices WHERE id = ? LIMIT 1', [id]);
       await q('DELETE FROM devices WHERE id = ?', [id]);
+      if (rows[0] && rows[0].device_id) {
+        await q('DELETE FROM playlist_code_devices WHERE device_id = ?', [rows[0].device_id]);
+      }
       await logActivity(req, 'device_delete', 'device', id, rows[0] ? { device_id: rows[0].device_id } : null);
       setFlash(req, 'success', res.locals.t('dev.deleted'));
     }
@@ -814,9 +823,11 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
 
     let savedCodeId = editId;
     let savedExpiresAt = null;
+    let oldBoundDeviceId = null;
     if (editId) {
       const existingRows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [editId]);
       const existingCode = existingRows[0];
+      oldBoundDeviceId = existingCode ? existingCode.bound_device_id : null;
       let nextExpires = existingCode ? existingCode.expires_at : null;
       const extendDuration = String(req.body.extend_duration || '').trim();
 
@@ -863,10 +874,16 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
       setFlash(req, 'success', res.locals.t('pc.created'));
     }
 
+    // Remove previous specific-device link if the code was reassigned or switched away from device mode
+    if (editId && oldBoundDeviceId && (bindMode !== 'device' || oldBoundDeviceId !== boundDeviceId)) {
+      await q('DELETE FROM playlist_code_devices WHERE code_id = ? AND device_id = ?', [editId, oldBoundDeviceId]);
+      await q('UPDATE devices SET playlist_code_id = NULL WHERE device_id = ? AND playlist_code_id = ?', [oldBoundDeviceId, editId]);
+    }
+
     // Immediately assign & sync expiry date to bound_device_id when bind_mode === 'device'
     if (bindMode === 'device' && boundDeviceId && savedCodeId) {
       const accountTag = codeAccountTag({ xtream_username: xtreamUsername, label, code: finalCode });
-      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [savedCodeId, boundDeviceId]);
+      await assignDevicePlaylistCode(boundDeviceId, savedCodeId);
       const devRows = await q('SELECT id, status FROM devices WHERE device_id = ? LIMIT 1', [boundDeviceId]);
       if (devRows.length === 0) {
         await q(

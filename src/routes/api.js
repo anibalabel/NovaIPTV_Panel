@@ -1,5 +1,5 @@
 const express = require('express');
-const { q, getSettings, ensurePlaylistCodeColumns } = require('../db');
+const { q, getSettings, ensurePlaylistCodeColumns, assignDevicePlaylistCode } = require('../db');
 const { effectiveStatus, safeJsonParse, isValidPlaylistCode, isCodeExpired, codeAccountTag } = require('../helpers/devices');
 const { parseLoginServers, resolvePlaylistCode } = require('../helpers/servers');
 const { safeEqual } = require('../middleware');
@@ -255,11 +255,10 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
         return { status: 403, payload: { success: false, error: 'max devices reached for this code' } };
       }
       if (recordUse) {
-        await q(
-          'INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)',
-          [pc.id, deviceId]
-        );
+        await assignDevicePlaylistCode(deviceId, pc.id);
       }
+    } else if (recordUse) {
+      await assignDevicePlaylistCode(deviceId, pc.id);
     }
 
     if (recordUse) {
@@ -333,15 +332,28 @@ router.get('/playlists', async (req, res, next) => {
     }
     const d = rows[0];
     await ensurePlaylistCodeColumns();
-    const redeemedCodes = await q(
-      `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params, pc.expires_at
-       FROM playlist_codes pc
-       INNER JOIN playlist_code_devices pcd ON pcd.code_id = pc.id
-       WHERE pcd.device_id = ? AND pc.is_active = 1
-         AND (pc.expires_at IS NULL OR pc.expires_at >= NOW())
-       ORDER BY pcd.redeemed_at DESC`,
-      [deviceId]
-    );
+    let redeemedCodes = [];
+    if (d.playlist_code_id) {
+      redeemedCodes = await q(
+        `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params, pc.expires_at
+         FROM playlist_codes pc
+         WHERE pc.id = ? AND pc.is_active = 1
+           AND (pc.expires_at IS NULL OR pc.expires_at >= NOW())
+         LIMIT 1`,
+        [d.playlist_code_id]
+      );
+    } else {
+      redeemedCodes = await q(
+        `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params, pc.expires_at
+         FROM playlist_codes pc
+         INNER JOIN playlist_code_devices pcd ON pcd.code_id = pc.id
+         WHERE pcd.device_id = ? AND pc.is_active = 1
+           AND (pc.expires_at IS NULL OR pc.expires_at >= NOW())
+         ORDER BY pcd.id DESC
+         LIMIT 1`,
+        [deviceId]
+      );
+    }
     const settings = await getSettings();
     const loginServers = parseLoginServers(settings.login_servers);
     const localLiveChannels = safeJsonParse(settings.local_live_channels, []);
