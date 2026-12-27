@@ -1,7 +1,15 @@
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { q, getSettings, setSetting, setSettingsBulk, logActivity } = require('../db');
+const { q, getSettings, setSetting, setSettingsBulk, logActivity, ensurePlaylistCodeColumns } = require('../db');
+const {
+  DEFAULT_M3U_PARAMS,
+  parseLoginServers,
+  mergeUpdatedLoginServers,
+  buildM3uUrl,
+  replaceUrlHost,
+  resolvePlaylistCode,
+} = require('../helpers/servers');
 const {
   computeExpiryFromDuration,
   extendExpiryDate,
@@ -573,14 +581,21 @@ router.post('/activations/:id/quick', requireAuth, requirePerm('manage_activatio
 /* ==================== Playlist Codes ==================== */
 router.get('/playlist-codes', requireAuth, async (req, res, next) => {
   try {
-    const [codes, devices] = await Promise.all([
+    await ensurePlaylistCodeColumns();
+    const [rawCodes, devices, settings] = await Promise.all([
       q(`SELECT pc.*, COUNT(pcd.id) AS used_count
          FROM playlist_codes pc
          LEFT JOIN playlist_code_devices pcd ON pcd.code_id = pc.id
          GROUP BY pc.id
          ORDER BY pc.id DESC`),
       q('SELECT id, device_id, device_name FROM devices ORDER BY id DESC LIMIT 500'),
+      getSettings(),
     ]);
+    const loginServers = parseLoginServers(settings.login_servers);
+    const codes = rawCodes.map((c) => ({
+      ...c,
+      resolved: resolvePlaylistCode(c, loginServers),
+    }));
     let editing = null;
     if (req.query.edit) {
       const eid = parseInt(req.query.edit, 10);
@@ -590,6 +605,7 @@ router.get('/playlist-codes', requireAuth, async (req, res, next) => {
       active: 'playlist_codes',
       codes,
       devices,
+      loginServers,
       editing,
     });
   } catch (err) {
@@ -599,18 +615,49 @@ router.get('/playlist-codes', requireAuth, async (req, res, next) => {
 
 router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage'), async (req, res, next) => {
   try {
+    await ensurePlaylistCodeColumns();
     const editId = parseInt(req.body.edit_id || '0', 10) || 0;
     const label = String(req.body.label || '').trim() || null;
     const codeMode = String(req.body.pc_code_mode || 'random').trim().toLowerCase();
     const bindMode = req.body.bind_mode === 'device' ? 'device' : 'general';
     const maxDevices = Math.max(1, parseInt(req.body.max_devices || '999', 10) || 999);
     const boundDeviceId = bindMode === 'device' ? String(req.body.bound_device_id || '').trim() : null;
-    const m3uUrl = String(req.body.m3u_url || '').trim();
+    const sourceMode = req.body.source_mode === 'provider' ? 'provider' : 'manual';
 
-    if (!m3uUrl) {
-      setFlash(req, 'danger', res.locals.t('pc.err_url'));
-      return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
+    const settings = await getSettings();
+    const loginServers = parseLoginServers(settings.login_servers);
+
+    let serverId = null;
+    let xtreamUsername = null;
+    let xtreamPassword = null;
+    let m3uParams = DEFAULT_M3U_PARAMS;
+    let m3uUrl = '';
+
+    if (sourceMode === 'provider') {
+      const reqServerId = String(req.body.server_id || '').trim();
+      const srv = loginServers.find((s) => s.id === reqServerId);
+      xtreamUsername = String(req.body.xtream_username || '').trim();
+      xtreamPassword = String(req.body.xtream_password || '').trim();
+      m3uParams = String(req.body.m3u_params || '').trim().replace(/^[?&]+/, '') || DEFAULT_M3U_PARAMS;
+
+      if (!srv) {
+        setFlash(req, 'danger', 'Selecciona un proveedor (Login Server DNS) válido.');
+        return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
+      }
+      if (!xtreamUsername || !xtreamPassword) {
+        setFlash(req, 'danger', 'Username y Password del proveedor son obligatorios.');
+        return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
+      }
+      serverId = srv.id;
+      m3uUrl = buildM3uUrl(srv.url, xtreamUsername, xtreamPassword, m3uParams);
+    } else {
+      m3uUrl = String(req.body.m3u_url || '').trim();
+      if (!m3uUrl) {
+        setFlash(req, 'danger', res.locals.t('pc.err_url'));
+        return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
+      }
     }
+
     if (bindMode === 'device' && !boundDeviceId) {
       setFlash(req, 'danger', res.locals.t('pc.err_device'));
       return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
@@ -641,19 +688,20 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
     if (editId) {
       await q(
         `UPDATE playlist_codes
-         SET label = ?, code = ?, bind_mode = ?, max_devices = ?, bound_device_id = ?, m3u_url = ?
+         SET label = ?, code = ?, bind_mode = ?, max_devices = ?, bound_device_id = ?,
+             server_id = ?, xtream_username = ?, xtream_password = ?, m3u_params = ?, m3u_url = ?
          WHERE id = ?`,
-        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, m3uUrl, editId]
+        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl, editId]
       );
-      await logActivity(req, 'playlist_code_update', 'playlist_code', editId, { code: finalCode, bindMode });
+      await logActivity(req, 'playlist_code_update', 'playlist_code', editId, { code: finalCode, bindMode, serverId });
       setFlash(req, 'success', res.locals.t('pc.updated'));
     } else {
       const result = await q(
-        `INSERT INTO playlist_codes (label, code, bind_mode, max_devices, bound_device_id, m3u_url, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, 1)`,
-        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, m3uUrl]
+        `INSERT INTO playlist_codes (label, code, bind_mode, max_devices, bound_device_id, server_id, xtream_username, xtream_password, m3u_params, m3u_url, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl]
       );
-      await logActivity(req, 'playlist_code_create', 'playlist_code', result.insertId, { code: finalCode, bindMode });
+      await logActivity(req, 'playlist_code_create', 'playlist_code', result.insertId, { code: finalCode, bindMode, serverId });
       setFlash(req, 'success', res.locals.t('pc.created'));
     }
     return res.redirect('/playlist-codes');
@@ -934,9 +982,17 @@ router.post('/profile/password', requireAuth, async (req, res, next) => {
 /* ==================== Settings ==================== */
 router.get('/settings', requireAuth, async (req, res, next) => {
   try {
+    await ensurePlaylistCodeColumns();
     const s = await getSettings();
-    const loginServers = safeJsonParse(s.login_servers, []);
+    const loginServers = parseLoginServers(s.login_servers);
     const localChannels = safeJsonParse(s.local_live_channels, []);
+    const countRows = await q(
+      'SELECT server_id, COUNT(*) AS cnt FROM playlist_codes WHERE server_id IS NOT NULL GROUP BY server_id'
+    ).catch(() => []);
+    const serverCodeCounts = {};
+    for (const r of countRows) {
+      serverCodeCounts[r.server_id] = Number(r.cnt || 0);
+    }
     const allowedTabs = ['app', 'access', 'protection', 'ads', 'channels', 'integrations', 'security'];
     const tab = allowedTabs.includes(String(req.query.tab || '').toLowerCase())
       ? String(req.query.tab).toLowerCase()
@@ -945,7 +1001,8 @@ router.get('/settings', requireAuth, async (req, res, next) => {
     res.render('settings', {
       active: 'settings',
       s,
-      loginServers: Array.isArray(loginServers) ? loginServers : [],
+      loginServers,
+      serverCodeCounts,
       localChannels: Array.isArray(localChannels) ? localChannels : [],
       tab,
     });
@@ -974,18 +1031,17 @@ router.post('/settings', requireAuth, requirePerm('settings'), async (req, res, 
       }
     }
 
-    // Dynamic Login Servers
+    // Dynamic Login Servers (preserve stable server_id + track previous_urls for auto-migration)
+    let changedServers = [];
     if (req.body.__has_login_servers) {
+      await ensurePlaylistCodeColumns();
+      const currentSettings = await getSettings();
+      const ids = normalizeArray(req.body.login_server_id);
       const names = normalizeArray(req.body.login_server_name);
       const urls = normalizeArray(req.body.login_server_url);
-      const servers = [];
-      const len = Math.max(names.length, urls.length);
-      for (let i = 0; i < len; i++) {
-        const name = String(names[i] || '').trim();
-        const url = String(urls[i] || '').trim();
-        if (url) servers.push({ name: name || url, url });
-      }
-      updates.login_servers = JSON.stringify(servers);
+      const merged = mergeUpdatedLoginServers(currentSettings.login_servers, ids, names, urls);
+      updates.login_servers = JSON.stringify(merged.servers);
+      changedServers = merged.changedServers;
     }
 
     // Dynamic Local Live Channels
@@ -1013,6 +1069,25 @@ router.post('/settings', requireAuth, requirePerm('settings'), async (req, res, 
     }
 
     await setSettingsBulk(updates);
+
+    // Propagate changed provider hosts to stored fallback URLs in playlist_codes & devices.custom_domain
+    if (changedServers.length > 0) {
+      for (const ch of changedServers) {
+        const linkedCodes = await q('SELECT * FROM playlist_codes WHERE server_id = ?', [ch.id]);
+        for (const pc of linkedCodes) {
+          const nextUrl = pc.xtream_username && pc.xtream_password
+            ? buildM3uUrl(ch.newUrl, pc.xtream_username, pc.xtream_password, pc.m3u_params || DEFAULT_M3U_PARAMS)
+            : replaceUrlHost(pc.m3u_url, ch.newUrl);
+          await q('UPDATE playlist_codes SET m3u_url = ? WHERE id = ?', [nextUrl, pc.id]);
+        }
+        const devRows = await q('SELECT id, custom_domain FROM devices WHERE custom_domain LIKE ?', [`${ch.oldUrl}%`]);
+        for (const dev of devRows) {
+          const nextDomain = replaceUrlHost(dev.custom_domain, ch.newUrl);
+          await q('UPDATE devices SET custom_domain = ? WHERE id = ?', [nextDomain, dev.id]);
+        }
+      }
+      await logActivity(req, 'login_server_host_change', 'settings', 'login_servers', changedServers);
+    }
     await logActivity(req, 'settings_update', 'settings', tab, Object.keys(updates).join(','));
     setFlash(req, 'success', res.locals.t('set.saved'));
     return res.redirect(`/settings?tab=${tab}`);

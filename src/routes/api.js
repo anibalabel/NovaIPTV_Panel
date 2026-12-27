@@ -1,6 +1,7 @@
 const express = require('express');
-const { q, getSettings } = require('../db');
+const { q, getSettings, ensurePlaylistCodeColumns } = require('../db');
 const { effectiveStatus, safeJsonParse, isValidPlaylistCode } = require('../helpers/devices');
+const { parseLoginServers, resolvePlaylistCode } = require('../helpers/servers');
 const { safeEqual } = require('../middleware');
 
 const router = express.Router();
@@ -33,7 +34,7 @@ router.get('/config', async (req, res, next) => {
     const announcements = await q(
       'SELECT id, title, message, created_at FROM announcements WHERE is_active = 1 ORDER BY id DESC LIMIT 10'
     );
-    const loginServers = safeJsonParse(s.login_servers, []);
+    const loginServers = parseLoginServers(s.login_servers);
     const localLiveChannels = safeJsonParse(s.local_live_channels, []);
 
     const publicSettings = {
@@ -218,6 +219,7 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
     return { status: 400, payload: { success: false, error: 'demo code reserved' } };
   }
 
+  await ensurePlaylistCodeColumns();
   const rows = await q('SELECT * FROM playlist_codes WHERE code = ? LIMIT 1', [code]);
   if (rows.length === 0 || !rows[0].is_active) {
     return { status: 404, payload: { success: false, error: 'code not found or inactive' } };
@@ -250,14 +252,23 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
     }
   }
 
+  const settings = await getSettings();
+  const loginServers = parseLoginServers(settings.login_servers);
+  const resolved = resolvePlaylistCode(pc, loginServers);
+
   return {
     status: 200,
     payload: {
       success: true,
       code: pc.code,
       label: pc.label || '',
-      m3u_url: pc.m3u_url,
+      m3u_url: resolved.m3u_url,
       bind_mode: pc.bind_mode,
+      server_id: resolved.server_id || '',
+      server_name: resolved.server_name || '',
+      server_url: resolved.server_url || '',
+      username: resolved.username || '',
+      password: resolved.password || '',
     },
   };
 }
@@ -291,8 +302,9 @@ router.get('/playlists', async (req, res, next) => {
       return res.status(403).json({ success: false, error: 'device not allowed' });
     }
     const d = rows[0];
+    await ensurePlaylistCodeColumns();
     const redeemedCodes = await q(
-      `SELECT pc.id, pc.code, pc.label, pc.m3u_url
+      `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params
        FROM playlist_codes pc
        INNER JOIN playlist_code_devices pcd ON pcd.code_id = pc.id
        WHERE pcd.device_id = ? AND pc.is_active = 1
@@ -300,6 +312,7 @@ router.get('/playlists', async (req, res, next) => {
       [deviceId]
     );
     const settings = await getSettings();
+    const loginServers = parseLoginServers(settings.login_servers);
     const localLiveChannels = safeJsonParse(settings.local_live_channels, []);
 
     const playlists = [];
@@ -312,11 +325,16 @@ router.get('/playlists', async (req, res, next) => {
       });
     }
     for (const c of redeemedCodes) {
+      const resolved = resolvePlaylistCode(c, loginServers);
       playlists.push({
         id: `code-${c.id}`,
         name: c.label || `Code ${c.code}`,
-        type: 'm3u',
-        url: c.m3u_url,
+        type: resolved.username && resolved.password && resolved.server_url ? 'xtream' : 'm3u',
+        url: resolved.m3u_url,
+        server_id: resolved.server_id || '',
+        server_url: resolved.server_url || '',
+        username: resolved.username || '',
+        password: resolved.password || '',
       });
     }
 

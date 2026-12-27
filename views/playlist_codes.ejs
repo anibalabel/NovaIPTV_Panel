@@ -29,7 +29,9 @@
       <form method="POST" action="/playlist-codes" id="pcForm" data-admin-perm="playlist_codes_manage">
         <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
         <% if (editing) { %><input type="hidden" name="edit_id" value="<%= editing.id %>"><% } %>
+        <% const initSourceMode = editing ? (editing.server_id ? 'provider' : 'manual') : (loginServers.length > 0 ? 'provider' : 'manual'); %>
         <input type="hidden" name="bind_mode" id="bindModeInput" value="<%= editing ? editing.bind_mode : 'general' %>">
+        <input type="hidden" name="source_mode" id="sourceModeInput" value="<%= initSourceMode %>">
 
         <fieldset <%= perms.playlist_codes_manage ? '' : 'disabled' %> style="border:0;padding:0;margin:0;min-width:0;">
           <div class="mb-3">
@@ -116,9 +118,71 @@
             <input type="text" class="form-control" id="boundDeviceIdInput" name="bound_device_id" value="<%= editing ? (editing.bound_device_id || '') : '' %>" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
           </div>
 
-          <div class="mb-4">
-            <label class="form-label" for="m3uUrlInput"><%= t('pc.m3u_url') %> *</label>
-            <input type="url" class="form-control" id="m3uUrlInput" name="m3u_url" required value="<%= editing ? editing.m3u_url : '' %>" placeholder="https://example.com/get.php?...">
+          <div class="mb-3">
+            <label class="form-label">Origen de la lista</label>
+            <div class="d-flex gap-2 flex-wrap mb-3">
+              <button type="button" class="pc-mode-card flex-fill <%= initSourceMode === 'provider' ? 'is-selected' : '' %>" data-source-choice="provider">
+                <i class="fas fa-server text-info mt-1"></i>
+                <div>
+                  <div class="fw-bold small">Proveedor (DNS) + User/Pass</div>
+                  <div class="text-secondary" style="font-size:.75rem;">Cambia el host una vez en Ajustes y se actualiza solo</div>
+                </div>
+              </button>
+              <button type="button" class="pc-mode-card flex-fill <%= initSourceMode === 'manual' ? 'is-selected' : '' %>" data-source-choice="manual">
+                <i class="fas fa-link text-warning mt-1"></i>
+                <div>
+                  <div class="fw-bold small">URL M3U manual</div>
+                  <div class="text-secondary" style="font-size:.75rem;">Enlace fijo independiente</div>
+                </div>
+              </button>
+            </div>
+
+            <!-- Provider mode -->
+            <div id="providerFieldsWrap" style="display:<%= initSourceMode === 'provider' ? 'block' : 'none' %>;">
+              <% if (loginServers.length === 0) { %>
+                <div class="alert alert-warning py-2 px-3 small border-0 mb-3">
+                  Primero agrega un proveedor en <a href="/settings?tab=access" class="text-dark fw-bold">Ajustes → Acceso → Login Servers (DNS)</a>.
+                </div>
+              <% } %>
+              <div class="mb-2 p-2 rounded-3" style="background:rgba(14,165,233,.08);border:1px dashed rgba(56,189,248,.35);">
+                <label class="form-label small mb-1 text-info"><i class="fas fa-magic me-1"></i>Pegar enlace M3U para rellenar automático (opcional)</label>
+                <div class="input-group input-group-sm">
+                  <input type="text" class="form-control font-monospace" id="m3uAutoParseInput" placeholder="http://host:8080/get.php?username=...&password=...">
+                  <button type="button" class="btn btn-soft" id="m3uAutoParseBtn">Extraer</button>
+                </div>
+              </div>
+              <div class="mb-2">
+                <label class="form-label" for="serverIdSelect">Proveedor (Login Server DNS) *</label>
+                <select class="form-select" id="serverIdSelect" name="server_id">
+                  <option value="">— Selecciona un proveedor —</option>
+                  <% loginServers.forEach(srv => { %>
+                    <option value="<%= srv.id %>" data-url="<%= srv.url %>" <%= editing && editing.server_id === srv.id ? 'selected' : '' %>>
+                      <%= srv.name %> (<%= srv.url %>)
+                    </option>
+                  <% }); %>
+                </select>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label" for="xtreamUserInput">Username *</label>
+                  <input type="text" class="form-control font-monospace" id="xtreamUserInput" name="xtream_username" value="<%= editing ? (editing.xtream_username || '') : '' %>">
+                </div>
+                <div class="col-6">
+                  <label class="form-label" for="xtreamPassInput">Password *</label>
+                  <input type="text" class="form-control font-monospace" id="xtreamPassInput" name="xtream_password" value="<%= editing ? (editing.xtream_password || '') : '' %>">
+                </div>
+              </div>
+              <div class="mb-2">
+                <label class="form-label" for="m3uParamsInput">Parámetros M3U (opcional)</label>
+                <input type="text" class="form-control font-monospace form-control-sm" id="m3uParamsInput" name="m3u_params" value="<%= editing ? (editing.m3u_params || 'type=m3u_plus&output=mpegts') : 'type=m3u_plus&output=mpegts' %>">
+              </div>
+            </div>
+
+            <!-- Manual mode -->
+            <div id="manualFieldsWrap" style="display:<%= initSourceMode === 'manual' ? 'block' : 'none' %>;">
+              <label class="form-label" for="m3uUrlInput"><%= t('pc.m3u_url') %> *</label>
+              <input type="url" class="form-control" id="m3uUrlInput" name="m3u_url" value="<%= editing ? editing.m3u_url : '' %>" placeholder="https://example.com/get.php?...">
+            </div>
           </div>
 
           <button type="submit" class="btn btn-primary-grad w-100">
@@ -179,10 +243,20 @@
               </div>
 
               <div class="small text-secondary text-break mb-2" style="font-family:ui-monospace,Menlo,Consolas,monospace;">
-                <%= c.m3u_url %>
+                <%= (c.resolved && c.resolved.m3u_url) ? c.resolved.m3u_url : c.m3u_url %>
               </div>
 
               <div class="d-flex flex-wrap gap-2 small">
+                <% if (c.resolved && c.resolved.server_name) { %>
+                  <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 px-2 py-1 d-inline-flex align-items-center gap-1">
+                    <i class="fas fa-server"></i> <%= c.resolved.server_name %>
+                  </span>
+                <% } %>
+                <% if (c.xtream_username) { %>
+                  <span class="badge bg-dark border border-secondary border-opacity-25 text-light font-monospace px-2 py-1 d-inline-flex align-items-center gap-1">
+                    <i class="fas fa-user"></i> <%= c.xtream_username %>
+                  </span>
+                <% } %>
                 <span class="status-badge info">
                   <% if (c.bind_mode === 'device') { %>
                     <i class="fas fa-mobile-screen"></i> <%= c.bound_device_id %>
@@ -205,12 +279,66 @@
 <script>
 (function () {
   const bindInput = document.getElementById('bindModeInput');
+  const sourceInput = document.getElementById('sourceModeInput');
+  const providerWrap = document.getElementById('providerFieldsWrap');
+  const manualWrap = document.getElementById('manualFieldsWrap');
   const maxWrap = document.getElementById('maxDevicesWrap');
   const boundWrap = document.getElementById('boundDeviceWrap');
   const devSelect = document.getElementById('boundDeviceSelect');
   const devInput = document.getElementById('boundDeviceIdInput');
   const maxInput = document.getElementById('maxDevicesInput');
   const codeInput = document.getElementById('pcCode');
+
+  function syncSourceUi() {
+    const isProvider = sourceInput.value === 'provider';
+    if (providerWrap) providerWrap.style.display = isProvider ? 'block' : 'none';
+    if (manualWrap) manualWrap.style.display = isProvider ? 'none' : 'block';
+    document.querySelectorAll('[data-source-choice]').forEach(btn => {
+      btn.classList.toggle('is-selected', btn.getAttribute('data-source-choice') === sourceInput.value);
+    });
+  }
+  document.querySelectorAll('[data-source-choice]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sourceInput.value = btn.getAttribute('data-source-choice');
+      syncSourceUi();
+    });
+  });
+  syncSourceUi();
+
+  // Auto-parse M3U link into provider + user + pass + params
+  const loginServersData = <%- JSON.stringify(loginServers || []) %>;
+  document.getElementById('m3uAutoParseBtn')?.addEventListener('click', () => {
+    const raw = (document.getElementById('m3uAutoParseInput').value || '').trim();
+    if (!raw) return;
+    try {
+      const u = new URL(raw);
+      const user = u.searchParams.get('username') || '';
+      const pass = u.searchParams.get('password') || '';
+      if (!user || !pass) {
+        if (window.showAdminToast) window.showAdminToast('No se encontró username/password en el enlace.');
+        return;
+      }
+      document.getElementById('xtreamUserInput').value = user;
+      document.getElementById('xtreamPassInput').value = pass;
+      const extras = new URLSearchParams();
+      u.searchParams.forEach((v, k) => {
+        if (k.toLowerCase() !== 'username' && k.toLowerCase() !== 'password') extras.append(k, v);
+      });
+      if (extras.toString()) document.getElementById('m3uParamsInput').value = extras.toString();
+
+      const origin = u.origin.toLowerCase();
+      const match = loginServersData.find(s =>
+        (s.url || '').toLowerCase() === origin ||
+        (Array.isArray(s.previous_urls) && s.previous_urls.some(p => (p || '').toLowerCase() === origin))
+      );
+      if (match) {
+        document.getElementById('serverIdSelect').value = match.id;
+      }
+      if (window.showAdminToast) window.showAdminToast(match ? `Datos extraídos (${match.name})` : 'Username y password extraídos.');
+    } catch {
+      if (window.showAdminToast) window.showAdminToast('URL no válida.');
+    }
+  });
 
   function syncBindUi() {
     const isDevice = bindInput.value === 'device';
