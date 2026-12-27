@@ -186,10 +186,10 @@
           </div>
 
           <div class="mb-3 p-3 rounded-3" style="background:rgba(15,23,42,.65);border:1px solid rgba(148,163,184,.18);">
-            <label class="form-label mb-2"><i class="fas fa-hourglass-half text-info me-1"></i> Caducidad / Duración</label>
+            <label class="form-label mb-2"><i class="fas fa-hourglass-half text-info me-1"></i> Hasta cuándo caduca (Fecha de caducidad)</label>
             <% if (editing) { %>
               <div class="mb-2">
-                <select class="form-select form-select-sm" name="extend_duration">
+                <select class="form-select form-select-sm" id="pcDurationSelect" name="extend_duration">
                   <option value="keep" selected>Mantener fecha actual (<%= editing.expiresFmt %>)</option>
                   <option value="trial">+<%= defaultExpiryDays %> días (Prueba)</option>
                   <option value="1">+1 Mes</option>
@@ -202,7 +202,7 @@
               </div>
             <% } else { %>
               <div class="mb-2">
-                <select class="form-select form-select-sm" name="duration">
+                <select class="form-select form-select-sm" id="pcDurationSelect" name="duration">
                   <option value="trial"><%= defaultExpiryDays %> días (Prueba)</option>
                   <option value="1" selected>1 Mes</option>
                   <option value="3">3 Meses</option>
@@ -460,6 +460,62 @@
         if (match) shown++;
       });
       if (pcVisibleCount) pcVisibleCount.textContent = String(shown);
+    });
+  }
+
+  // Sync duration dropdown <-> exact expiry date <-> lifetime checkbox
+  const pcDuration = document.getElementById('pcDurationSelect');
+  const pcExpiry = document.getElementById('pcCustomExpiry');
+  const pcLifetime = document.getElementById('pcLifetimeChk');
+  const defaultTrialDays = <%= Number(defaultExpiryDays) || 30 %>;
+  const isEditingCode = <%= editing ? 'true' : 'false' %>;
+  const editingBaseIso = <%- JSON.stringify(editing && editing.expires_at ? new Date(editing.expires_at).toISOString() : '') %>;
+
+  function toLocalInputVal(d) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function previewExpiryFromDuration() {
+    if (!pcDuration || !pcExpiry || !pcLifetime) return;
+    const val = pcDuration.value;
+    if (val === 'keep') {
+      if (editingBaseIso) {
+        pcExpiry.value = toLocalInputVal(new Date(editingBaseIso));
+        pcLifetime.checked = false;
+      }
+      return;
+    }
+    if (val === '0') {
+      pcLifetime.checked = true;
+      pcExpiry.value = '';
+      return;
+    }
+    pcLifetime.checked = false;
+    const baseMs = isEditingCode && editingBaseIso ? Math.max(Date.now(), new Date(editingBaseIso).getTime()) : Date.now();
+    const d = new Date(baseMs);
+    if (val === 'trial') {
+      d.setDate(d.getDate() + defaultTrialDays);
+    } else {
+      const m = parseInt(val, 10) || 1;
+      d.setMonth(d.getMonth() + m);
+    }
+    pcExpiry.value = toLocalInputVal(d);
+  }
+  if (pcDuration) {
+    pcDuration.addEventListener('change', previewExpiryFromDuration);
+    if (!isEditingCode && !pcExpiry.value && !pcLifetime.checked) {
+      previewExpiryFromDuration();
+    }
+  }
+  if (pcExpiry) {
+    pcExpiry.addEventListener('input', () => {
+      if (pcExpiry.value && pcLifetime) pcLifetime.checked = false;
+      if (pcDuration && isEditingCode) pcDuration.value = 'keep';
+    });
+  }
+  if (pcLifetime) {
+    pcLifetime.addEventListener('change', () => {
+      if (pcLifetime.checked && pcExpiry) pcExpiry.value = '';
     });
   }
 })();

@@ -806,6 +806,8 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
     const isLifetime = req.body.is_lifetime === '1' || req.body.is_lifetime === 'on';
     const syncLinked = req.body.sync_linked_devices === '1' || req.body.sync_linked_devices === 'on';
 
+    let savedCodeId = editId;
+    let savedExpiresAt = null;
     if (editId) {
       const existingRows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [editId]);
       const existingCode = existingRows[0];
@@ -820,6 +822,7 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
         const parsed = new Date(customExpiryRaw);
         if (Number.isFinite(parsed.getTime())) nextExpires = parsed;
       }
+      savedExpiresAt = nextExpires;
 
       await q(
         `UPDATE playlist_codes
@@ -843,13 +846,37 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
       } else {
         expiresAt = computeExpiryFromDuration(req.body.duration || '1', defaultExpiryDays);
       }
+      savedExpiresAt = expiresAt;
       const result = await q(
         `INSERT INTO playlist_codes (label, code, bind_mode, max_devices, bound_device_id, server_id, xtream_username, xtream_password, m3u_params, m3u_url, expires_at, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl, expiresAt]
       );
-      await logActivity(req, 'playlist_code_create', 'playlist_code', result.insertId, { code: finalCode, bindMode, serverId });
+      savedCodeId = result.insertId;
+      await logActivity(req, 'playlist_code_create', 'playlist_code', savedCodeId, { code: finalCode, bindMode, serverId });
       setFlash(req, 'success', res.locals.t('pc.created'));
+    }
+
+    // Immediately assign & sync expiry date to bound_device_id when bind_mode === 'device'
+    if (bindMode === 'device' && boundDeviceId && savedCodeId) {
+      const accountTag = codeAccountTag({ xtream_username: xtreamUsername, label, code: finalCode });
+      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [savedCodeId, boundDeviceId]);
+      const devRows = await q('SELECT id, status FROM devices WHERE device_id = ? LIMIT 1', [boundDeviceId]);
+      if (devRows.length === 0) {
+        await q(
+          `INSERT INTO devices (device_id, bound_account, playlist_code_id, status, activated_at, expires_at)
+           VALUES (?, ?, ?, 'active', NOW(), ?)`,
+          [boundDeviceId, accountTag, savedCodeId, savedExpiresAt]
+        );
+      } else {
+        const nextStatus = devRows[0].status === 'blocked' ? 'blocked' : 'active';
+        await q(
+          `UPDATE devices
+           SET playlist_code_id = ?, bound_account = ?, expires_at = ?, status = ?
+           WHERE device_id = ?`,
+          [savedCodeId, accountTag, savedExpiresAt, nextStatus, boundDeviceId]
+        );
+      }
     }
     return res.redirect('/playlist-codes');
   } catch (err) {
