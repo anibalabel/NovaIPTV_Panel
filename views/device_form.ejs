@@ -57,13 +57,22 @@
             </div>
             <div class="col-12">
               <div class="p-3 rounded-3" style="background:rgba(14,165,233,.08);border:1px solid rgba(56,189,248,.28);">
-                <label class="form-label mb-1" for="playlistCodeSelect"><i class="fas fa-qrcode text-info me-1"></i> Vincular a Código de acceso rápido (opcional)</label>
+                <% const pcList = (typeof playlistCodes !== 'undefined' ? playlistCodes : []); %>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <label class="form-label mb-0" for="playlistCodeSelect"><i class="fas fa-qrcode text-info me-1"></i> Vincular a Código de acceso rápido (opcional)</label>
+                  <span class="badge bg-dark border border-info border-opacity-25 text-info" id="playlistCodeMatchCount"><%= pcList.length %></span>
+                </div>
+                <div class="input-group input-group-sm mb-2">
+                  <span class="input-group-text bg-dark border-secondary border-opacity-50 text-info"><i class="fas fa-magnifying-glass"></i></span>
+                  <input type="search" class="form-control" id="playlistCodeSearch" placeholder="Buscar por código, nombre de referencia o usuario Xtream…" autocomplete="off">
+                </div>
                 <select class="form-select" id="playlistCodeSelect" name="playlist_code_id">
                   <option value="">— Sin código vinculado —</option>
-                  <% (typeof playlistCodes !== 'undefined' ? playlistCodes : []).forEach(pc => { %>
+                  <% pcList.forEach(pc => { %>
                     <option value="<%= pc.id %>"
                             data-account="<%= pc.accountTag %>"
                             data-expires="<%= pc.expiresFmt %>"
+                            data-search="<%= [pc.code, pc.label || '', pc.accountTag || ''].join(' ').toLowerCase() %>"
                             <%= device.playlist_code_id && Number(device.playlist_code_id) === Number(pc.id) ? 'selected' : '' %>>
                       <%= pc.code %> — <%= pc.label || pc.accountTag %> (<%= pc.expiresFmt %><%= pc.expired ? ' · EXPIRADO' : '' %>)
                     </option>
@@ -222,9 +231,22 @@
   });
 
   const pcSelect = document.getElementById('playlistCodeSelect');
+  const pcSearch = document.getElementById('playlistCodeSearch');
+  const pcMatchCount = document.getElementById('playlistCodeMatchCount');
   const accInput = document.getElementById('boundAccountInput');
   const pcHint = document.getElementById('playlistCodeHint');
   if (pcSelect && pcHint) {
+    const placeholderText = pcSelect.options[0] ? pcSelect.options[0].textContent : '—';
+    const allPcOptions = Array.from(pcSelect.options)
+      .slice(1)
+      .map(opt => ({
+        value: opt.value,
+        text: opt.textContent,
+        account: opt.getAttribute('data-account') || '',
+        expires: opt.getAttribute('data-expires') || '',
+        search: opt.getAttribute('data-search') || opt.textContent.toLowerCase(),
+      }));
+
     const syncPcHint = () => {
       const opt = pcSelect.options[pcSelect.selectedIndex];
       if (!opt || !opt.value) {
@@ -238,7 +260,48 @@
         accInput.value = acc;
       }
     };
+
+    const filterPcOptions = () => {
+      const q = (pcSearch ? pcSearch.value : '').trim().toLowerCase();
+      const currentVal = pcSelect.value;
+      const matches = allPcOptions.filter(o => !q || o.search.includes(q));
+      const keepSelected = currentVal ? allPcOptions.find(o => o.value === currentVal) : null;
+
+      pcSelect.innerHTML = '';
+      const ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = placeholderText;
+      pcSelect.appendChild(ph);
+
+      const listToShow = matches.slice();
+      if (keepSelected && !listToShow.some(o => o.value === keepSelected.value)) {
+        listToShow.unshift(keepSelected);
+      }
+      listToShow.forEach(o => {
+        const el = document.createElement('option');
+        el.value = o.value;
+        el.textContent = o.text;
+        el.setAttribute('data-account', o.account);
+        el.setAttribute('data-expires', o.expires);
+        el.setAttribute('data-search', o.search);
+        if (o.value === currentVal) el.selected = true;
+        pcSelect.appendChild(el);
+      });
+
+      if (pcMatchCount) pcMatchCount.textContent = String(matches.length);
+      syncPcHint();
+    };
+
     pcSelect.addEventListener('change', syncPcHint);
+    if (pcSearch) {
+      pcSearch.addEventListener('input', filterPcOptions);
+      pcSearch.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          pcSearch.value = '';
+          filterPcOptions();
+        }
+      });
+    }
     syncPcHint();
   }
 </script>
