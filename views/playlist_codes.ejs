@@ -185,6 +185,50 @@
             </div>
           </div>
 
+          <div class="mb-3 p-3 rounded-3" style="background:rgba(15,23,42,.65);border:1px solid rgba(148,163,184,.18);">
+            <label class="form-label mb-2"><i class="fas fa-hourglass-half text-info me-1"></i> Caducidad / Duración</label>
+            <% if (editing) { %>
+              <div class="mb-2">
+                <select class="form-select form-select-sm" name="extend_duration">
+                  <option value="keep" selected>Mantener fecha actual (<%= editing.expiresFmt %>)</option>
+                  <option value="trial">+<%= defaultExpiryDays %> días (Prueba)</option>
+                  <option value="1">+1 Mes</option>
+                  <option value="3">+3 Meses</option>
+                  <option value="6">+6 Meses</option>
+                  <option value="12">+1 Año</option>
+                  <option value="24">+2 Años</option>
+                  <option value="0">∞ Permanente</option>
+                </select>
+              </div>
+            <% } else { %>
+              <div class="mb-2">
+                <select class="form-select form-select-sm" name="duration">
+                  <option value="trial"><%= defaultExpiryDays %> días (Prueba)</option>
+                  <option value="1" selected>1 Mes</option>
+                  <option value="3">3 Meses</option>
+                  <option value="6">6 Meses</option>
+                  <option value="12">1 Año</option>
+                  <option value="24">2 Años</option>
+                  <option value="0">∞ Permanente</option>
+                </select>
+              </div>
+            <% } %>
+            <div class="mb-2">
+              <label class="form-label small text-secondary mb-1" for="pcCustomExpiry">O elegir fecha exacta (opcional)</label>
+              <input type="datetime-local" class="form-control form-control-sm" id="pcCustomExpiry" name="custom_expiry" value="<%= editing ? (editing.expiresLocal || '') : '' %>">
+            </div>
+            <div class="form-check form-switch mb-1">
+              <input class="form-check-input" type="checkbox" id="pcLifetimeChk" name="is_lifetime" value="1" <%= editing && !editing.expires_at ? 'checked' : '' %>>
+              <label class="form-check-label small" for="pcLifetimeChk"><%= t('common.lifetime') %></label>
+            </div>
+            <% if (editing) { %>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="pcSyncDevicesChk" name="sync_linked_devices" value="1" checked>
+                <label class="form-check-label small text-info" for="pcSyncDevicesChk">Sincronizar caducidad con todos los dispositivos vinculados</label>
+              </div>
+            <% } %>
+          </div>
+
           <button type="submit" class="btn btn-primary-grad w-100">
             <i class="fas fa-save me-1"></i> <%= t('common.save') %>
           </button>
@@ -196,17 +240,26 @@
   <!-- Saved Codes List -->
   <div class="col-lg-7">
     <div class="admin-shell-card p-3 p-md-4 h-100">
-      <h2 class="h5 fw-bold text-white mb-3">
-        <i class="fas fa-list text-info me-2"></i> <%= t('pc.saved_list') %>
-        <span class="badge bg-secondary ms-1"><%= codes.length %></span>
-      </h2>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h2 class="h5 fw-bold text-white mb-0">
+          <i class="fas fa-list text-info me-2"></i> <%= t('pc.saved_list') %>
+          <span class="badge bg-secondary ms-1" id="pcVisibleCount"><%= codes.length %></span>
+        </h2>
+        <div class="device-id-search" style="max-width:300px;min-width:200px;">
+          <div class="device-id-search__field py-1">
+            <i class="fas fa-magnifying-glass device-id-search__icon"></i>
+            <input type="search" id="pcSearchInput" class="device-id-search__input" placeholder="Buscar código, Xtream, nombre…" autocomplete="off">
+          </div>
+        </div>
+      </div>
 
       <% if (codes.length === 0) { %>
         <div class="text-center text-secondary py-5"><%= t('common.empty') %></div>
       <% } else { %>
-        <div class="d-flex flex-column gap-3">
+        <div class="d-flex flex-column gap-3" id="pcCodesList">
           <% codes.forEach(c => { %>
-            <div class="dynamic-item">
+            <% const searchBlob = [c.code, c.label || '', c.xtream_username || '', (c.resolved && c.resolved.server_name) || '', c.bound_device_id || '', (c.resolved && c.resolved.m3u_url) || c.m3u_url || ''].join(' ').toLowerCase(); %>
+            <div class="dynamic-item pc-code-card" data-search="<%= searchBlob %>">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                   <span class="pc-code-display"><%= c.code %></span>
@@ -214,10 +267,12 @@
                     <i class="fas fa-copy"></i>
                   </button>
                   <strong class="text-white"><%= c.label || '—' %></strong>
-                  <% if (c.is_active) { %>
-                    <span class="status-badge active"><%= t('common.active') %></span>
-                  <% } else { %>
+                  <% if (!c.is_active) { %>
                     <span class="status-badge blocked"><%= t('common.disabled') %></span>
+                  <% } else if (c.expired) { %>
+                    <span class="status-badge expired"><%= t('common.expired') %></span>
+                  <% } else { %>
+                    <span class="status-badge active"><%= t('common.active') %></span>
                   <% } %>
                 </div>
                 <div class="d-inline-flex gap-1">
@@ -246,7 +301,7 @@
                 <%= (c.resolved && c.resolved.m3u_url) ? c.resolved.m3u_url : c.m3u_url %>
               </div>
 
-              <div class="d-flex flex-wrap gap-2 small">
+              <div class="d-flex flex-wrap gap-2 small align-items-center">
                 <% if (c.resolved && c.resolved.server_name) { %>
                   <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 px-2 py-1 d-inline-flex align-items-center gap-1">
                     <i class="fas fa-server"></i> <%= c.resolved.server_name %>
@@ -257,6 +312,9 @@
                     <i class="fas fa-user"></i> <%= c.xtream_username %>
                   </span>
                 <% } %>
+                <span class="badge <%= c.expired ? 'bg-danger bg-opacity-75 text-white' : 'bg-dark border border-secondary border-opacity-25 text-warning' %> px-2 py-1 d-inline-flex align-items-center gap-1">
+                  <i class="fas fa-calendar"></i> <%= c.expiresFmt %>
+                </span>
                 <span class="status-badge info">
                   <% if (c.bind_mode === 'device') { %>
                     <i class="fas fa-mobile-screen"></i> <%= c.bound_device_id %>
@@ -267,6 +325,13 @@
                 <span class="badge bg-dark border border-secondary border-opacity-25 text-light px-2 py-1 d-inline-flex align-items-center">
                   <%= t('pc.used') %>: <%= c.used_count %> / <%= c.max_devices %>
                 </span>
+                <form method="POST" action="/playlist-codes/<%= c.id %>/renew" class="d-inline-flex gap-1 ms-auto" data-admin-perm="playlist_codes_manage">
+                  <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+                  <button type="submit" name="extend" value="1" class="btn-action btn-soft py-1 px-2" title="Renovar +1 Mes">+1M</button>
+                  <button type="submit" name="extend" value="3" class="btn-action btn-soft py-1 px-2" title="Renovar +3 Meses">+3M</button>
+                  <button type="submit" name="extend" value="12" class="btn-action btn-soft py-1 px-2" title="Renovar +1 Año">+1A</button>
+                  <button type="submit" name="extend" value="0" class="btn-action btn-soft py-1 px-2" title="<%= t('common.lifetime') %>">∞</button>
+                </form>
               </div>
             </div>
           <% }); %>
@@ -381,6 +446,22 @@
       }
     });
   });
+
+  const pcSearchInput = document.getElementById('pcSearchInput');
+  const pcVisibleCount = document.getElementById('pcVisibleCount');
+  if (pcSearchInput) {
+    pcSearchInput.addEventListener('input', () => {
+      const q = (pcSearchInput.value || '').trim().toLowerCase();
+      let shown = 0;
+      document.querySelectorAll('.pc-code-card').forEach(card => {
+        const hay = card.getAttribute('data-search') || '';
+        const match = !q || hay.includes(q);
+        card.style.display = match ? '' : 'none';
+        if (match) shown++;
+      });
+      if (pcVisibleCount) pcVisibleCount.textContent = String(shown);
+    });
+  }
 })();
 </script>
 

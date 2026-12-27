@@ -6,10 +6,17 @@
     <h1><i class="fas fa-hourglass-half"></i> <%= t('exp.title') %></h1>
     <p><%= t('exp.sub') %></p>
   </div>
-  <div class="filter-pills">
-    <% [3, 7, 14, 30].forEach(d => { %>
-      <a href="/expiring?days=<%= d %>" class="filter-btn <%= days === d ? 'active' : '' %>"><%= d %>d</a>
-    <% }); %>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <form method="GET" action="/expiring" class="d-flex gap-2 align-items-center">
+      <input type="hidden" name="days" value="<%= days %>">
+      <input type="search" name="q" class="form-control form-control-sm" value="<%= typeof search !== 'undefined' ? search : '' %>" placeholder="<%= t('dash.search_placeholder') %>" style="min-width:220px;">
+      <button type="submit" class="btn-action btn-soft"><%= t('common.search') %></button>
+    </form>
+    <div class="filter-pills">
+      <% [3, 7, 14, 30].forEach(d => { %>
+        <a href="/expiring?days=<%= d %><%= (typeof search !== 'undefined' && search) ? '&q=' + encodeURIComponent(search) : '' %>" class="filter-btn <%= days === d ? 'active' : '' %>"><%= d %>d</a>
+      <% }); %>
+    </div>
   </div>
 </div>
 
@@ -34,7 +41,12 @@
             <tr>
               <td class="fw-bold text-white"><%= d.device_name || '—' %></td>
               <td><span class="device-id-pill"><%= d.device_id %></span></td>
-              <td class="small"><%= d.bound_account || t('common.not_bound') %></td>
+              <td class="small">
+                <%= d.bound_account || t('common.not_bound') %>
+                <% if (d.linked_code) { %>
+                  <span class="badge bg-dark border border-info border-opacity-25 text-info font-monospace ms-1" style="font-size:.66rem;"><%= d.linked_code %></span>
+                <% } %>
+              </td>
               <td class="small text-nowrap"><%= d.expiresFmt %></td>
               <td><span class="status-badge warn"><%= d.daysLeft != null ? d.daysLeft : '—' %>d</span></td>
               <td class="text-nowrap">

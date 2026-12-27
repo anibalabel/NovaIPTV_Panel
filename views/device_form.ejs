@@ -44,7 +44,8 @@
             </div>
             <div class="col-md-6">
               <label class="form-label" for="boundAccountInput"><%= t('dev.account') %></label>
-              <input type="text" class="form-control" id="boundAccountInput" name="bound_account" value="<%= device.bound_account || '' %>">
+              <input type="text" class="form-control" id="boundAccountInput" name="bound_account" value="<%= device.bound_account || '' %>" placeholder="ej. 401771953849 o juan_vip">
+              <span class="field-help">Etiqueta para agrupar dispositivos del mismo cliente en el Dashboard.</span>
             </div>
             <div class="col-md-6">
               <label class="form-label" for="platformSelect"><%= t('dev.platform') %></label>
@@ -53,6 +54,29 @@
                   <option value="<%= val %>" <%= (device.platform || 'android') === val ? 'selected' : '' %>><%= lbl %></option>
                 <% }); %>
               </select>
+            </div>
+            <div class="col-12">
+              <div class="p-3 rounded-3" style="background:rgba(14,165,233,.08);border:1px solid rgba(56,189,248,.28);">
+                <label class="form-label mb-1" for="playlistCodeSelect"><i class="fas fa-qrcode text-info me-1"></i> Vincular a Código de acceso rápido (opcional)</label>
+                <select class="form-select" id="playlistCodeSelect" name="playlist_code_id">
+                  <option value="">— Sin código vinculado —</option>
+                  <% (typeof playlistCodes !== 'undefined' ? playlistCodes : []).forEach(pc => { %>
+                    <option value="<%= pc.id %>"
+                            data-account="<%= pc.accountTag %>"
+                            data-expires="<%= pc.expiresFmt %>"
+                            <%= device.playlist_code_id && Number(device.playlist_code_id) === Number(pc.id) ? 'selected' : '' %>>
+                      <%= pc.code %> — <%= pc.label || pc.accountTag %> (<%= pc.expiresFmt %><%= pc.expired ? ' · EXPIRADO' : '' %>)
+                    </option>
+                  <% }); %>
+                </select>
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" id="inheritCodeExpiryChk" name="inherit_code_expiry" value="1" <%= mode === 'add' ? 'checked' : '' %>>
+                  <label class="form-check-label small text-info" for="inheritCodeExpiryChk">
+                    Heredar la fecha de caducidad del código seleccionado
+                  </label>
+                </div>
+                <div class="small text-secondary mt-1" id="playlistCodeHint"></div>
+              </div>
             </div>
             <div class="col-12">
               <label class="form-label" for="customDomainInput"><%= t('dev.domain') %></label>
@@ -196,6 +220,27 @@
       card.classList.add('is-selected');
     });
   });
+
+  const pcSelect = document.getElementById('playlistCodeSelect');
+  const accInput = document.getElementById('boundAccountInput');
+  const pcHint = document.getElementById('playlistCodeHint');
+  if (pcSelect && pcHint) {
+    const syncPcHint = () => {
+      const opt = pcSelect.options[pcSelect.selectedIndex];
+      if (!opt || !opt.value) {
+        pcHint.textContent = '';
+        return;
+      }
+      const acc = opt.getAttribute('data-account') || '';
+      const exp = opt.getAttribute('data-expires') || '';
+      pcHint.textContent = `Cuenta: ${acc} · Caducidad del código: ${exp}`;
+      if (accInput && !accInput.value.trim() && acc) {
+        accInput.value = acc;
+      }
+    };
+    pcSelect.addEventListener('change', syncPcHint);
+    syncPcHint();
+  }
 </script>
 
 <%- include('partials/foot') %>

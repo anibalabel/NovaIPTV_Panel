@@ -158,6 +158,21 @@ function daysUntil(dt) {
   return Math.ceil(ms / (24 * 3600 * 1000));
 }
 
+function isCodeExpired(pc) {
+  if (!pc || !pc.expires_at) return false;
+  const exp = new Date(pc.expires_at).getTime();
+  return Number.isFinite(exp) && exp < Date.now();
+}
+
+function codeAccountTag(pc) {
+  if (!pc) return '';
+  const user = String(pc.xtream_username || '').trim();
+  if (user) return user;
+  const label = String(pc.label || '').trim();
+  if (label) return label;
+  return `code_${pc.code || ''}`.trim();
+}
+
 module.exports = {
   ONLINE_WINDOW_MS,
   computeExpiryFromDuration,
@@ -172,4 +187,6 @@ module.exports = {
   normalizeArray,
   isValidPlaylistCode,
   daysUntil,
+  isCodeExpired,
+  codeAccountTag,
 };

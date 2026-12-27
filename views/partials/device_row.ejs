@@ -4,6 +4,8 @@
     data-device-id="<%= device.device_id %>"
     data-device-name="<%= (device.device_name || '').toLowerCase() %>"
     data-account="<%= device.bound_account || '' %>"
+    data-xtream="<%= (device.linked_xtream || '').toLowerCase() %>"
+    data-code="<%= (device.linked_code || '').toLowerCase() %>"
     data-online="<%= device.online ? '1' : '0' %>"
     data-pager-match="1"
     class="<%= device.online ? 'row-online' : '' %>">
@@ -21,9 +23,22 @@
   </td>
   <td>
     <% if (device.bound_account) { %>
-      <span class="badge" style="background:#1e40af;font-size:.78rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;" title="<%= device.bound_account %>"><%= device.bound_account %></span>
+      <button type="button"
+              class="badge border-0 account-filter-badge"
+              data-account-filter="<%= device.bound_account %>"
+              style="background:#1e40af;font-size:.78rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;cursor:pointer;"
+              title="<%= device.bound_account %>">
+        <%= device.bound_account %>
+      </button>
     <% } else { %>
       <span class="text-secondary small"><%= t('common.not_bound') %></span>
+    <% } %>
+    <% if (device.linked_code) { %>
+      <div class="mt-1">
+        <span class="badge bg-dark border border-info border-opacity-25 text-info font-monospace" style="font-size:.66rem;">
+          <i class="fas fa-qrcode"></i> <%= device.linked_code %>
+        </span>
+      </div>
     <% } %>
   </td>
   <td class="text-center">

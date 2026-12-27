@@ -1,6 +1,6 @@
 const express = require('express');
 const { q, getSettings, ensurePlaylistCodeColumns } = require('../db');
-const { effectiveStatus, safeJsonParse, isValidPlaylistCode } = require('../helpers/devices');
+const { effectiveStatus, safeJsonParse, isValidPlaylistCode, isCodeExpired, codeAccountTag } = require('../helpers/devices');
 const { parseLoginServers, resolvePlaylistCode } = require('../helpers/servers');
 const { safeEqual } = require('../middleware');
 
@@ -226,13 +226,24 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
   }
   const pc = rows[0];
 
+  if (isCodeExpired(pc)) {
+    return { status: 403, payload: { success: false, error: 'code expired' } };
+  }
+
   if (pc.bind_mode === 'device') {
     if (!deviceId || deviceId !== pc.bound_device_id) {
       return { status: 403, payload: { success: false, error: 'code bound to another device' } };
     }
   }
 
+  const accountTag = codeAccountTag(pc);
+
   if (deviceId) {
+    const devRows = await q('SELECT id, status FROM devices WHERE device_id = ? LIMIT 1', [deviceId]);
+    if (devRows.length > 0 && devRows[0].status === 'blocked') {
+      return { status: 403, payload: { success: false, error: 'device blocked' } };
+    }
+
     const usedByDevice = await q(
       'SELECT id FROM playlist_code_devices WHERE code_id = ? AND device_id = ? LIMIT 1',
       [pc.id, deviceId]
@@ -250,6 +261,23 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
         );
       }
     }
+
+    if (recordUse) {
+      if (devRows.length === 0) {
+        await q(
+          `INSERT INTO devices (device_id, bound_account, playlist_code_id, status, activated_at, expires_at, last_seen)
+           VALUES (?, ?, ?, 'active', NOW(), ?, NOW())`,
+          [deviceId, accountTag, pc.id, pc.expires_at]
+        );
+      } else {
+        await q(
+          `UPDATE devices
+           SET playlist_code_id = ?, bound_account = ?, expires_at = ?, status = 'active', last_seen = NOW()
+           WHERE device_id = ?`,
+          [pc.id, accountTag, pc.expires_at, deviceId]
+        );
+      }
+    }
   }
 
   const settings = await getSettings();
@@ -264,6 +292,8 @@ async function redeemCode(codeRaw, deviceIdRaw, recordUse = true) {
       label: pc.label || '',
       m3u_url: resolved.m3u_url,
       bind_mode: pc.bind_mode,
+      bound_account: accountTag,
+      expires_at: pc.expires_at ? new Date(pc.expires_at).toISOString() : null,
       server_id: resolved.server_id || '',
       server_name: resolved.server_name || '',
       server_url: resolved.server_url || '',
@@ -304,10 +334,11 @@ router.get('/playlists', async (req, res, next) => {
     const d = rows[0];
     await ensurePlaylistCodeColumns();
     const redeemedCodes = await q(
-      `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params
+      `SELECT pc.id, pc.code, pc.label, pc.m3u_url, pc.server_id, pc.xtream_username, pc.xtream_password, pc.m3u_params, pc.expires_at
        FROM playlist_codes pc
        INNER JOIN playlist_code_devices pcd ON pcd.code_id = pc.id
        WHERE pcd.device_id = ? AND pc.is_active = 1
+         AND (pc.expires_at IS NULL OR pc.expires_at >= NOW())
        ORDER BY pcd.redeemed_at DESC`,
       [deviceId]
     );
@@ -335,6 +366,7 @@ router.get('/playlists', async (req, res, next) => {
         server_url: resolved.server_url || '',
         username: resolved.username || '',
         password: resolved.password || '',
+        expires_at: c.expires_at ? new Date(c.expires_at).toISOString() : null,
       });
     }
 

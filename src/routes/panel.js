@@ -23,6 +23,8 @@ const {
   normalizeArray,
   isValidPlaylistCode,
   daysUntil,
+  isCodeExpired,
+  codeAccountTag,
 } = require('../helpers/devices');
 const { setFlash, requireAuth, requirePerm, getPermsForRole } = require('../middleware');
 
@@ -245,7 +247,13 @@ router.get('/logout', (req, res) => {
 /* ==================== Dashboard ==================== */
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const rawDevices = await q('SELECT * FROM devices ORDER BY id DESC');
+    await ensurePlaylistCodeColumns();
+    const rawDevices = await q(
+      `SELECT d.*, pc.code AS linked_code, pc.xtream_username AS linked_xtream
+       FROM devices d
+       LEFT JOIN playlist_codes pc ON pc.id = d.playlist_code_id
+       ORDER BY d.id DESC`
+    );
     const stats = computeDeviceStats(rawDevices);
     const lifetimeLabel = res.locals.t('common.lifetime');
     const devices = rawDevices.map((d) => decorateDevice(d, lifetimeLabel));
@@ -281,8 +289,16 @@ router.get('/panel-api/device-rows', requireAuth, async (req, res, next) => {
       .slice(0, 100);
     if (ids.length === 0) return res.json({ success: true, rows: [] });
 
+    await ensurePlaylistCodeColumns();
     const placeholders = ids.map(() => '?').join(',');
-    const found = await q(`SELECT * FROM devices WHERE id IN (${placeholders}) ORDER BY id DESC`, ids);
+    const found = await q(
+      `SELECT d.*, pc.code AS linked_code, pc.xtream_username AS linked_xtream
+       FROM devices d
+       LEFT JOIN playlist_codes pc ON pc.id = d.playlist_code_id
+       WHERE d.id IN (${placeholders})
+       ORDER BY d.id DESC`,
+      ids
+    );
     const lifetimeLabel = res.locals.t('common.lifetime');
     const rows = [];
 
@@ -317,10 +333,46 @@ router.post('/panel-api/bulk-delete-devices', requireAuth, requirePerm('devices_
   }
 });
 
+async function syncLinkedDevicesExpiry(codeId, nextExpiresAt, reactivate = true) {
+  if (!codeId) return;
+  if (reactivate) {
+    await q(
+      `UPDATE devices
+       SET expires_at = ?, status = IF(status = 'blocked', 'blocked', 'active')
+       WHERE playlist_code_id = ?
+          OR device_id IN (SELECT device_id FROM playlist_code_devices WHERE code_id = ?)`,
+      [nextExpiresAt, codeId, codeId]
+    );
+  } else {
+    await q(
+      `UPDATE devices
+       SET expires_at = ?
+       WHERE playlist_code_id = ?
+          OR device_id IN (SELECT device_id FROM playlist_code_devices WHERE code_id = ?)`,
+      [nextExpiresAt, codeId, codeId]
+    );
+  }
+}
+
+async function loadPlaylistCodeOptions(lifetimeLabel) {
+  await ensurePlaylistCodeColumns();
+  const rows = await q('SELECT id, code, label, xtream_username, expires_at, is_active FROM playlist_codes ORDER BY id DESC LIMIT 500');
+  return rows.map((c) => ({
+    ...c,
+    accountTag: codeAccountTag(c),
+    expired: isCodeExpired(c),
+    expiresFmt: formatDateTime(c.expires_at, lifetimeLabel),
+    expiresLocal: toDateTimeLocalValue(c.expires_at),
+  }));
+}
+
 /* ==================== Devices Add / Edit / Delete ==================== */
 router.get('/devices/add', requireAuth, async (req, res, next) => {
   try {
-    const settings = await getSettings();
+    const [settings, playlistCodes] = await Promise.all([
+      getSettings(),
+      loadPlaylistCodeOptions(res.locals.t('common.lifetime')),
+    ]);
     const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
     res.render('device_form', {
       active: 'add_device',
@@ -329,12 +381,14 @@ router.get('/devices/add', requireAuth, async (req, res, next) => {
         device_name: '',
         device_id: '',
         bound_account: '',
+        playlist_code_id: null,
         platform: 'android',
         custom_domain: '',
         status: 'active',
         block_vpn: 0,
         notes: '',
       },
+      playlistCodes,
       defaultExpiryDays,
       error: null,
     });
@@ -345,11 +399,17 @@ router.get('/devices/add', requireAuth, async (req, res, next) => {
 
 router.post('/devices/add', requireAuth, requirePerm('devices_add'), async (req, res, next) => {
   try {
-    const settings = await getSettings();
+    await ensurePlaylistCodeColumns();
+    const [settings, playlistCodes] = await Promise.all([
+      getSettings(),
+      loadPlaylistCodeOptions(res.locals.t('common.lifetime')),
+    ]);
     const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
     const deviceId = String(req.body.device_id || '').trim();
     const deviceName = String(req.body.device_name || '').trim() || null;
-    const boundAccount = String(req.body.bound_account || '').trim() || null;
+    let boundAccount = String(req.body.bound_account || '').trim() || null;
+    const playlistCodeId = parseInt(req.body.playlist_code_id || '0', 10) || null;
+    const inheritCodeExpiry = req.body.inherit_code_expiry === '1' || req.body.inherit_code_expiry === 'on';
     const platformRaw = String(req.body.platform || 'android').trim().toLowerCase();
     const platform = ALLOWED_PLATFORMS.includes(platformRaw) ? platformRaw : 'android';
     const customDomain = String(req.body.custom_domain || '').trim() || null;
@@ -363,7 +423,8 @@ router.post('/devices/add', requireAuth, requirePerm('devices_add'), async (req,
       return res.status(400).render('device_form', {
         active: 'add_device',
         mode: 'add',
-        device: { device_name: deviceName || '', device_id: '', bound_account: boundAccount || '', platform, custom_domain: customDomain || '', status, block_vpn: blockVpn, notes: notes || '' },
+        device: { device_name: deviceName || '', device_id: '', bound_account: boundAccount || '', playlist_code_id: playlistCodeId, platform, custom_domain: customDomain || '', status, block_vpn: blockVpn, notes: notes || '' },
+        playlistCodes,
         defaultExpiryDays,
         error: res.locals.t('dev.err_id_req'),
       });
@@ -374,19 +435,33 @@ router.post('/devices/add', requireAuth, requirePerm('devices_add'), async (req,
       return res.status(400).render('device_form', {
         active: 'add_device',
         mode: 'add',
-        device: { device_name: deviceName || '', device_id: deviceId, bound_account: boundAccount || '', platform, custom_domain: customDomain || '', status, block_vpn: blockVpn, notes: notes || '' },
+        device: { device_name: deviceName || '', device_id: deviceId, bound_account: boundAccount || '', playlist_code_id: playlistCodeId, platform, custom_domain: customDomain || '', status, block_vpn: blockVpn, notes: notes || '' },
+        playlistCodes,
         defaultExpiryDays,
         error: res.locals.t('dev.err_duplicate'),
       });
     }
 
-    const expiresAt = computeExpiryFromDuration(duration, defaultExpiryDays);
+    let expiresAt = computeExpiryFromDuration(duration, defaultExpiryDays);
+    let linkedCode = null;
+    if (playlistCodeId) {
+      const pcRows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [playlistCodeId]);
+      if (pcRows.length > 0) {
+        linkedCode = pcRows[0];
+        if (!boundAccount) boundAccount = codeAccountTag(linkedCode);
+        if (inheritCodeExpiry) expiresAt = linkedCode.expires_at;
+      }
+    }
+
     const result = await q(
-      `INSERT INTO devices (device_id, device_name, bound_account, platform, custom_domain, status, block_vpn, activated_at, expires_at, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)`,
-      [deviceId, deviceName, boundAccount, platform, customDomain, status, blockVpn, expiresAt, notes]
+      `INSERT INTO devices (device_id, device_name, bound_account, playlist_code_id, platform, custom_domain, status, block_vpn, activated_at, expires_at, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)`,
+      [deviceId, deviceName, boundAccount, linkedCode ? linkedCode.id : null, platform, customDomain, status, blockVpn, expiresAt, notes]
     );
-    await logActivity(req, 'device_add', 'device', result.insertId, { device_id: deviceId, duration, status });
+    if (linkedCode) {
+      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [linkedCode.id, deviceId]);
+    }
+    await logActivity(req, 'device_add', 'device', result.insertId, { device_id: deviceId, duration, status, playlist_code_id: linkedCode ? linkedCode.id : null });
     setFlash(req, 'success', res.locals.t('dev.added'));
     return res.redirect('/');
   } catch (err) {
@@ -396,20 +471,25 @@ router.post('/devices/add', requireAuth, requirePerm('devices_add'), async (req,
 
 router.get('/devices/:id/edit', requireAuth, async (req, res, next) => {
   try {
+    await ensurePlaylistCodeColumns();
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return res.redirect('/');
-    const rows = await q('SELECT * FROM devices WHERE id = ? LIMIT 1', [id]);
+    const [rows, settings, playlistCodes] = await Promise.all([
+      q('SELECT * FROM devices WHERE id = ? LIMIT 1', [id]),
+      getSettings(),
+      loadPlaylistCodeOptions(res.locals.t('common.lifetime')),
+    ]);
     if (rows.length === 0) {
       setFlash(req, 'danger', 'Device not found.');
       return res.redirect('/');
     }
-    const settings = await getSettings();
     const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
     const device = decorateDevice(rows[0], res.locals.t('common.lifetime'));
     res.render('device_form', {
       active: 'dashboard',
       mode: 'edit',
       device,
+      playlistCodes,
       defaultExpiryDays,
       error: null,
     });
@@ -420,19 +500,25 @@ router.get('/devices/:id/edit', requireAuth, async (req, res, next) => {
 
 router.post('/devices/:id/edit', requireAuth, requirePerm('devices_edit'), async (req, res, next) => {
   try {
+    await ensurePlaylistCodeColumns();
     const id = parseInt(req.params.id, 10);
-    const rows = await q('SELECT * FROM devices WHERE id = ? LIMIT 1', [id]);
+    const [rows, settings, playlistCodes] = await Promise.all([
+      q('SELECT * FROM devices WHERE id = ? LIMIT 1', [id]),
+      getSettings(),
+      loadPlaylistCodeOptions(res.locals.t('common.lifetime')),
+    ]);
     if (rows.length === 0) {
       setFlash(req, 'danger', 'Device not found.');
       return res.redirect('/');
     }
     const existing = rows[0];
-    const settings = await getSettings();
     const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
 
     const deviceId = String(req.body.device_id || existing.device_id).trim();
     const deviceName = String(req.body.device_name || '').trim() || null;
-    const boundAccount = String(req.body.bound_account || '').trim() || null;
+    let boundAccount = String(req.body.bound_account || '').trim() || null;
+    const playlistCodeId = parseInt(req.body.playlist_code_id || '0', 10) || null;
+    const inheritCodeExpiry = req.body.inherit_code_expiry === '1' || req.body.inherit_code_expiry === 'on';
     const platformRaw = String(req.body.platform || existing.platform || 'android').trim().toLowerCase();
     const platform = ALLOWED_PLATFORMS.includes(platformRaw) ? platformRaw : 'android';
     const customDomain = String(req.body.custom_domain || '').trim() || null;
@@ -445,7 +531,8 @@ router.post('/devices/:id/edit', requireAuth, requirePerm('devices_edit'), async
       return res.status(400).render('device_form', {
         active: 'dashboard',
         mode: 'edit',
-        device: decorateDevice({ ...existing, device_name: deviceName, bound_account: boundAccount, platform, custom_domain: customDomain, status, block_vpn: blockVpn, notes }, res.locals.t('common.lifetime')),
+        device: decorateDevice({ ...existing, device_name: deviceName, bound_account: boundAccount, playlist_code_id: playlistCodeId, platform, custom_domain: customDomain, status, block_vpn: blockVpn, notes }, res.locals.t('common.lifetime')),
+        playlistCodes,
         defaultExpiryDays,
         error: res.locals.t('dev.err_id_req'),
       });
@@ -456,7 +543,8 @@ router.post('/devices/:id/edit', requireAuth, requirePerm('devices_edit'), async
       return res.status(400).render('device_form', {
         active: 'dashboard',
         mode: 'edit',
-        device: decorateDevice({ ...existing, device_id: deviceId, device_name: deviceName, bound_account: boundAccount, platform, custom_domain: customDomain, status, block_vpn: blockVpn, notes }, res.locals.t('common.lifetime')),
+        device: decorateDevice({ ...existing, device_id: deviceId, device_name: deviceName, bound_account: boundAccount, playlist_code_id: playlistCodeId, platform, custom_domain: customDomain, status, block_vpn: blockVpn, notes }, res.locals.t('common.lifetime')),
+        playlistCodes,
         defaultExpiryDays,
         error: res.locals.t('dev.err_duplicate'),
       });
@@ -476,14 +564,27 @@ router.post('/devices/:id/edit', requireAuth, requirePerm('devices_edit'), async
       if (Number.isFinite(parsed.getTime())) nextExpires = parsed;
     }
 
+    let linkedCode = null;
+    if (playlistCodeId) {
+      const pcRows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [playlistCodeId]);
+      if (pcRows.length > 0) {
+        linkedCode = pcRows[0];
+        if (!boundAccount) boundAccount = codeAccountTag(linkedCode);
+        if (inheritCodeExpiry) nextExpires = linkedCode.expires_at;
+      }
+    }
+
     await q(
       `UPDATE devices
-       SET device_id = ?, device_name = ?, bound_account = ?, platform = ?, custom_domain = ?,
+       SET device_id = ?, device_name = ?, bound_account = ?, playlist_code_id = ?, platform = ?, custom_domain = ?,
            status = ?, block_vpn = ?, expires_at = ?, notes = ?
        WHERE id = ?`,
-      [deviceId, deviceName, boundAccount, platform, customDomain, status, blockVpn, nextExpires, notes, id]
+      [deviceId, deviceName, boundAccount, linkedCode ? linkedCode.id : null, platform, customDomain, status, blockVpn, nextExpires, notes, id]
     );
-    await logActivity(req, 'device_edit', 'device', id, { device_id: deviceId, status, extendDuration });
+    if (linkedCode) {
+      await q('INSERT IGNORE INTO playlist_code_devices (code_id, device_id) VALUES (?, ?)', [linkedCode.id, deviceId]);
+    }
+    await logActivity(req, 'device_edit', 'device', id, { device_id: deviceId, status, extendDuration, playlist_code_id: linkedCode ? linkedCode.id : null });
     setFlash(req, 'success', res.locals.t('dev.saved'));
     return res.redirect('/');
   } catch (err) {
@@ -514,7 +615,13 @@ router.get('/activations', requireAuth, async (req, res, next) => {
     const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
     const perPage = 20;
 
-    const rawDevices = await q('SELECT * FROM devices ORDER BY id DESC');
+    await ensurePlaylistCodeColumns();
+    const rawDevices = await q(
+      `SELECT d.*, pc.code AS linked_code, pc.xtream_username AS linked_xtream
+       FROM devices d
+       LEFT JOIN playlist_codes pc ON pc.id = d.playlist_code_id
+       ORDER BY d.id DESC`
+    );
     const lifetimeLabel = res.locals.t('common.lifetime');
     let decorated = rawDevices.map((d) => decorateDevice(d, lifetimeLabel));
 
@@ -526,7 +633,9 @@ router.get('/activations', requireAuth, async (req, res, next) => {
         (d) =>
           (d.device_id || '').toLowerCase().includes(search) ||
           (d.device_name || '').toLowerCase().includes(search) ||
-          (d.bound_account || '').toLowerCase().includes(search)
+          (d.bound_account || '').toLowerCase().includes(search) ||
+          (d.linked_xtream || '').toLowerCase().includes(search) ||
+          (d.linked_code || '').toLowerCase().includes(search)
       );
     }
 
@@ -591,10 +700,16 @@ router.get('/playlist-codes', requireAuth, async (req, res, next) => {
       q('SELECT id, device_id, device_name FROM devices ORDER BY id DESC LIMIT 500'),
       getSettings(),
     ]);
+    const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
+    const lifetimeLabel = res.locals.t('common.lifetime');
     const loginServers = parseLoginServers(settings.login_servers);
     const codes = rawCodes.map((c) => ({
       ...c,
       resolved: resolvePlaylistCode(c, loginServers),
+      expired: isCodeExpired(c),
+      expiresFmt: formatDateTime(c.expires_at, lifetimeLabel),
+      expiresLocal: toDateTimeLocalValue(c.expires_at),
+      daysLeft: daysUntil(c.expires_at),
     }));
     let editing = null;
     if (req.query.edit) {
@@ -606,6 +721,7 @@ router.get('/playlist-codes', requireAuth, async (req, res, next) => {
       codes,
       devices,
       loginServers,
+      defaultExpiryDays,
       editing,
     });
   } catch (err) {
@@ -685,25 +801,78 @@ router.post('/playlist-codes', requireAuth, requirePerm('playlist_codes_manage')
       return res.redirect('/playlist-codes' + (editId ? `?edit=${editId}` : ''));
     }
 
+    const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
+    const customExpiryRaw = String(req.body.custom_expiry || '').trim();
+    const isLifetime = req.body.is_lifetime === '1' || req.body.is_lifetime === 'on';
+    const syncLinked = req.body.sync_linked_devices === '1' || req.body.sync_linked_devices === 'on';
+
     if (editId) {
+      const existingRows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [editId]);
+      const existingCode = existingRows[0];
+      let nextExpires = existingCode ? existingCode.expires_at : null;
+      const extendDuration = String(req.body.extend_duration || '').trim();
+
+      if (extendDuration && extendDuration !== 'keep') {
+        nextExpires = extendExpiryDate(nextExpires, extendDuration, defaultExpiryDays);
+      } else if (isLifetime) {
+        nextExpires = null;
+      } else if (customExpiryRaw) {
+        const parsed = new Date(customExpiryRaw);
+        if (Number.isFinite(parsed.getTime())) nextExpires = parsed;
+      }
+
       await q(
         `UPDATE playlist_codes
          SET label = ?, code = ?, bind_mode = ?, max_devices = ?, bound_device_id = ?,
-             server_id = ?, xtream_username = ?, xtream_password = ?, m3u_params = ?, m3u_url = ?
+             server_id = ?, xtream_username = ?, xtream_password = ?, m3u_params = ?, m3u_url = ?, expires_at = ?
          WHERE id = ?`,
-        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl, editId]
+        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl, nextExpires, editId]
       );
+      if (syncLinked || (extendDuration && extendDuration !== 'keep') || isLifetime || customExpiryRaw) {
+        await syncLinkedDevicesExpiry(editId, nextExpires, true);
+      }
       await logActivity(req, 'playlist_code_update', 'playlist_code', editId, { code: finalCode, bindMode, serverId });
       setFlash(req, 'success', res.locals.t('pc.updated'));
     } else {
+      let expiresAt = null;
+      if (isLifetime) {
+        expiresAt = null;
+      } else if (customExpiryRaw) {
+        const parsed = new Date(customExpiryRaw);
+        if (Number.isFinite(parsed.getTime())) expiresAt = parsed;
+      } else {
+        expiresAt = computeExpiryFromDuration(req.body.duration || '1', defaultExpiryDays);
+      }
       const result = await q(
-        `INSERT INTO playlist_codes (label, code, bind_mode, max_devices, bound_device_id, server_id, xtream_username, xtream_password, m3u_params, m3u_url, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl]
+        `INSERT INTO playlist_codes (label, code, bind_mode, max_devices, bound_device_id, server_id, xtream_username, xtream_password, m3u_params, m3u_url, expires_at, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [label, finalCode, bindMode, bindMode === 'device' ? 1 : maxDevices, boundDeviceId, serverId, xtreamUsername, xtreamPassword, m3uParams, m3uUrl, expiresAt]
       );
       await logActivity(req, 'playlist_code_create', 'playlist_code', result.insertId, { code: finalCode, bindMode, serverId });
       setFlash(req, 'success', res.locals.t('pc.created'));
     }
+    return res.redirect('/playlist-codes');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/playlist-codes/:id/renew', requireAuth, requirePerm('playlist_codes_manage'), async (req, res, next) => {
+  try {
+    await ensurePlaylistCodeColumns();
+    const id = parseInt(req.params.id, 10);
+    const rows = await q('SELECT * FROM playlist_codes WHERE id = ? LIMIT 1', [id]);
+    if (rows.length === 0) return res.redirect('/playlist-codes');
+    const pc = rows[0];
+    const settings = await getSettings();
+    const defaultExpiryDays = parseInt(settings.default_expiry_days || '30', 10) || 30;
+    const extend = String(req.body.extend || '1').trim();
+    const nextExp = extendExpiryDate(pc.expires_at, extend, defaultExpiryDays);
+
+    await q('UPDATE playlist_codes SET expires_at = ?, is_active = 1 WHERE id = ?', [nextExp, id]);
+    await syncLinkedDevicesExpiry(id, nextExp, true);
+    await logActivity(req, 'playlist_code_renew', 'playlist_code', id, { code: pc.code, extend });
+    setFlash(req, 'success', res.locals.t('pc.updated'));
     return res.redirect('/playlist-codes');
   } catch (err) {
     next(err);
@@ -1133,19 +1302,33 @@ router.post('/settings/enc-key', requireAuth, requirePerm('settings'), async (re
 /* ==================== Expiring Devices ==================== */
 router.get('/expiring', requireAuth, async (req, res, next) => {
   try {
+    await ensurePlaylistCodeColumns();
     const days = [3, 7, 14, 30].includes(parseInt(req.query.days, 10))
       ? parseInt(req.query.days, 10)
       : 7;
+    const search = String(req.query.q || '').trim().toLowerCase();
     const rows = await q(
-      `SELECT * FROM devices
-       WHERE status = 'active' AND expires_at IS NOT NULL
-         AND expires_at >= NOW() AND expires_at <= NOW() + INTERVAL ? DAY
-       ORDER BY expires_at ASC`,
+      `SELECT d.*, pc.code AS linked_code, pc.xtream_username AS linked_xtream
+       FROM devices d
+       LEFT JOIN playlist_codes pc ON pc.id = d.playlist_code_id
+       WHERE d.status = 'active' AND d.expires_at IS NOT NULL
+         AND d.expires_at >= NOW() AND d.expires_at <= NOW() + INTERVAL ? DAY
+       ORDER BY d.expires_at ASC`,
       [days]
     );
     const lifetimeLabel = res.locals.t('common.lifetime');
-    const devices = rows.map((d) => decorateDevice(d, lifetimeLabel));
-    res.render('expiring', { active: 'expiring', days, devices });
+    let devices = rows.map((d) => decorateDevice(d, lifetimeLabel));
+    if (search) {
+      devices = devices.filter(
+        (d) =>
+          (d.device_id || '').toLowerCase().includes(search) ||
+          (d.device_name || '').toLowerCase().includes(search) ||
+          (d.bound_account || '').toLowerCase().includes(search) ||
+          (d.linked_xtream || '').toLowerCase().includes(search) ||
+          (d.linked_code || '').toLowerCase().includes(search)
+      );
+    }
+    res.render('expiring', { active: 'expiring', days, search, devices });
   } catch (err) {
     next(err);
   }

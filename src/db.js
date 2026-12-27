@@ -131,6 +131,7 @@ async function ensureSchema(conn) {
       device_id VARCHAR(120) UNIQUE NOT NULL,
       device_name VARCHAR(150) NULL,
       bound_account VARCHAR(120) NULL,
+      playlist_code_id INT NULL,
       platform VARCHAR(30) NOT NULL DEFAULT 'android',
       model VARCHAR(120) NULL,
       app_version VARCHAR(30) NULL,
@@ -157,6 +158,7 @@ async function ensureSchema(conn) {
       xtream_password VARCHAR(150) NULL,
       m3u_params VARCHAR(255) NULL DEFAULT 'type=m3u_plus&output=mpegts',
       m3u_url VARCHAR(1000) NOT NULL DEFAULT '',
+      expires_at TIMESTAMP NULL,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -236,6 +238,7 @@ async function ensureSchema(conn) {
 
   await ensureColumn(conn, dbName, 'devices', 'device_name', '`device_name` VARCHAR(150) NULL AFTER `device_id`');
   await ensureColumn(conn, dbName, 'devices', 'bound_account', '`bound_account` VARCHAR(120) NULL AFTER `device_name`');
+  await ensureColumn(conn, dbName, 'devices', 'playlist_code_id', '`playlist_code_id` INT NULL AFTER `bound_account`');
   await ensureColumn(conn, dbName, 'devices', 'custom_domain', '`custom_domain` VARCHAR(500) NULL AFTER `app_version`');
   await ensureColumn(conn, dbName, 'devices', 'block_vpn', '`block_vpn` TINYINT(1) NOT NULL DEFAULT 0 AFTER `status`');
   await ensureColumn(conn, dbName, 'devices', 'activated_at', '`activated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP AFTER `block_vpn`');
@@ -247,6 +250,7 @@ async function ensureSchema(conn) {
   await ensureColumn(conn, dbName, 'playlist_codes', 'xtream_username', '`xtream_username` VARCHAR(150) NULL AFTER `server_id`');
   await ensureColumn(conn, dbName, 'playlist_codes', 'xtream_password', '`xtream_password` VARCHAR(150) NULL AFTER `xtream_username`');
   await ensureColumn(conn, dbName, 'playlist_codes', 'm3u_params', "`m3u_params` VARCHAR(255) NULL DEFAULT 'type=m3u_plus&output=mpegts' AFTER `xtream_password`");
+  await ensureColumn(conn, dbName, 'playlist_codes', 'expires_at', '`expires_at` TIMESTAMP NULL AFTER `m3u_url`');
 
   const statusCol = await getColumnType(conn, dbName, 'devices', 'status');
   if (statusCol && statusCol.COLUMN_TYPE && !statusCol.COLUMN_TYPE.includes('expired')) {
@@ -330,6 +334,8 @@ async function ensurePlaylistCodeColumns() {
     await ensureColumn(pool, DB_NAME, 'playlist_codes', 'xtream_username', '`xtream_username` VARCHAR(150) NULL AFTER `server_id`');
     await ensureColumn(pool, DB_NAME, 'playlist_codes', 'xtream_password', '`xtream_password` VARCHAR(150) NULL AFTER `xtream_username`');
     await ensureColumn(pool, DB_NAME, 'playlist_codes', 'm3u_params', "`m3u_params` VARCHAR(255) NULL DEFAULT 'type=m3u_plus&output=mpegts' AFTER `xtream_password`");
+    await ensureColumn(pool, DB_NAME, 'playlist_codes', 'expires_at', '`expires_at` TIMESTAMP NULL AFTER `m3u_url`');
+    await ensureColumn(pool, DB_NAME, 'devices', 'playlist_code_id', '`playlist_code_id` INT NULL AFTER `bound_account`');
     _pcColsEnsured = true;
   } catch (err) {
     console.error('ensurePlaylistCodeColumns skipped:', err.message);

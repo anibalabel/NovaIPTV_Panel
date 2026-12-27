@@ -229,7 +229,9 @@
       const idVal = (tr.dataset.deviceId || '').toLowerCase();
       const nameVal = (tr.dataset.deviceName || '').toLowerCase();
       const accVal = (tr.dataset.account || '').toLowerCase();
-      const okSearch = !q || idVal.includes(q) || nameVal.includes(q) || accVal.includes(q);
+      const xtVal = (tr.dataset.xtream || '').toLowerCase();
+      const codeVal = (tr.dataset.code || '').toLowerCase();
+      const okSearch = !q || idVal.includes(q) || nameVal.includes(q) || accVal.includes(q) || xtVal.includes(q) || codeVal.includes(q);
       const match = okStatus && okOnline && okSearch;
       tr.style.display = 'none';
       if (match) matching.push(tr);
@@ -267,6 +269,16 @@
       searchEl.focus();
     });
   }
+
+  document.addEventListener('click', (e) => {
+    const accBadge = e.target.closest('.account-filter-badge');
+    if (accBadge && searchEl) {
+      const val = accBadge.getAttribute('data-account-filter') || '';
+      searchEl.value = val;
+      if (clearEl) clearEl.classList.toggle('is-visible', val.trim().length > 0);
+      applyFilters(false);
+    }
+  });
 
   const onlineBtn = document.getElementById('filterOnlineNowBtn');
   if (onlineBtn) {
